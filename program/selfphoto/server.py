@@ -94,8 +94,9 @@ def save_shrink_config(cfg: dict) -> None:
 # 名前と調整値（明るさ等の -100〜+100）の一覧をサーバ側に保存する。
 # ------------------------------------------------------------------
 CUSTOM_FILTERS_FILE = common.DATA_DIR / "custom_filters.json"
-CUSTOM_FILTER_KEYS = ("brightness", "shadow", "highlight", "contrast",
-                      "saturation", "colortemp", "tint")
+CUSTOM_FILTER_KEYS = ("brightness", "contrast", "highlight", "shadow", "whites",
+                      "blacks", "colortemp", "tint", "vibrance", "saturation",
+                      "vignette", "grain", "noise")
 
 
 def load_custom_filters() -> list:
@@ -4289,12 +4290,18 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
       <div class="ed-panel" id="ed-panel-adjust">
         <div class="ed-hint">明るさ・色味をまとめて調整（各項目 -100〜+100、中央 0）</div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>明るさ</span><span id="ed-adj-brightness-v">0</span></div><input type="range" id="ed-adj-brightness" data-adjust="brightness" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>シャドウ</span><span id="ed-adj-shadow-v">0</span></div><input type="range" id="ed-adj-shadow" data-adjust="shadow" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>ハイライト</span><span id="ed-adj-highlight-v">0</span></div><input type="range" id="ed-adj-highlight" data-adjust="highlight" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>コントラスト</span><span id="ed-adj-contrast-v">0</span></div><input type="range" id="ed-adj-contrast" data-adjust="contrast" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>彩度</span><span id="ed-adj-saturation-v">0</span></div><input type="range" id="ed-adj-saturation" data-adjust="saturation" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>ハイライト</span><span id="ed-adj-highlight-v">0</span></div><input type="range" id="ed-adj-highlight" data-adjust="highlight" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>シャドウ</span><span id="ed-adj-shadow-v">0</span></div><input type="range" id="ed-adj-shadow" data-adjust="shadow" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>白レベル</span><span id="ed-adj-whites-v">0</span></div><input type="range" id="ed-adj-whites" data-adjust="whites" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>黒レベル</span><span id="ed-adj-blacks-v">0</span></div><input type="range" id="ed-adj-blacks" data-adjust="blacks" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色温度</span><span id="ed-adj-colortemp-v">0</span></div><input type="range" id="ed-adj-colortemp" data-adjust="colortemp" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色合い</span><span id="ed-adj-tint-v">0</span></div><input type="range" id="ed-adj-tint" data-adjust="tint" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>自然な彩度</span><span id="ed-adj-vibrance-v">0</span></div><input type="range" id="ed-adj-vibrance" data-adjust="vibrance" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>彩度</span><span id="ed-adj-saturation-v">0</span></div><input type="range" id="ed-adj-saturation" data-adjust="saturation" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>周辺減光</span><span id="ed-adj-vignette-v">0</span></div><input type="range" id="ed-adj-vignette" data-adjust="vignette" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>グレイン</span><span id="ed-adj-grain-v">0</span></div><input type="range" id="ed-adj-grain" data-adjust="grain" min="0" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>ノイズ除去</span><span id="ed-adj-noise-v">0</span></div><input type="range" id="ed-adj-noise" data-adjust="noise" min="0" max="100" step="1" value="0"></div>
         <div class="ed-row"><button id="ed-adjust-reset">リセット</button><button id="ed-adjust-register">登録</button></div>
       </div>
       <button data-tool="rect">赤枠挿入</button>
@@ -6541,7 +6548,7 @@ function applyEdFilter(name) {
   if (!base || base.width !== edCanvas.width || base.height !== edCanvas.height) return;
   const preset = ED_FILTERS[name] || ED_CUSTOM_FILTERS[name] || {};
   const out = new ImageData(new Uint8ClampedArray(base.data), base.width, base.height);
-  applyAdjustPixels(out.data, preset);
+  applyAdjustPixels(out.data, preset, base.width, base.height);
   if (preset.mono || preset.sepia) {
     const d = out.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -6809,7 +6816,8 @@ window.addEventListener('resize', updateBrushCursor);
 // かけ直してリアルタイムに反映する（連続ドラッグ中は rAF で間引き）。
 // 回転・切抜き・リサイズ・筆操作・1つ戻す・ツール切替で基準は破棄され、
 // スライダーは 0 に戻る。保存時には表示中の内容がそのまま使われる。
-const ED_ADJUST_TOOLS = ['brightness', 'shadow', 'highlight', 'contrast', 'saturation', 'colortemp', 'tint'];
+const ED_ADJUST_TOOLS = ['brightness', 'contrast', 'highlight', 'shadow', 'whites', 'blacks',
+  'colortemp', 'tint', 'vibrance', 'saturation', 'vignette', 'grain', 'noise'];
 function edAdjustReset() {
   ed.adjustBaseData = null;
   edTiltReset();
@@ -6843,15 +6851,17 @@ function applyAdjustments() {
   if (!base || !edCanvas.width || !edCanvas.height) return;
   if (base.width !== edCanvas.width || base.height !== edCanvas.height) return;
   const out = new ImageData(new Uint8ClampedArray(base.data), base.width, base.height);
-  applyAdjustPixels(out.data, ed.adjust || {});
+  applyAdjustPixels(out.data, ed.adjust || {}, base.width, base.height);
   edCtx.putImageData(out, 0, 0);
 }
 // 明るさはガンマ補正としてトーンカーブに畳み込む（右=ガンマ小=明るく）。
 // シャドウ／ハイライトのカーブをかけた後に適用するため、相乗りでも破綻しない。
-function buildEdToneLut(shadow, highlight, brightness) {
+function buildEdToneLut(shadow, highlight, brightness, whites, blacks) {
   const sh = Math.max(-1, Math.min(1, shadow));
   const hi = Math.max(-1, Math.min(1, highlight));
   const br = Math.max(-1, Math.min(1, brightness || 0));
+  const wh = Math.max(-1, Math.min(1, whites || 0));
+  const bl = Math.max(-1, Math.min(1, blacks || 0));
   const gamma = Math.pow(2, -br);
   const lut = new Float64Array(1025);
   for (let i = 0; i < lut.length; i++) {
@@ -6860,17 +6870,24 @@ function buildEdToneLut(shadow, highlight, brightness) {
     const x = dark ? 2 * y : 2 * (1 - y);
     const amount = dark ? -2 * sh : 2 * hi;
     const mapped = x / (x + (1 - x) * Math.exp(amount * (1 - x)));
-    const v = dark ? mapped / 2 : 1 - mapped / 2;
-    lut[i] = Math.pow(v, gamma) * 255;
+    let v = dark ? mapped / 2 : 1 - mapped / 2;
+    v = Math.pow(v, gamma);
+    // 白レベルは明部だけ、黒レベルは暗部だけを押し上げる／押し下げる
+    v += wh * 0.30 * v * v * v + bl * 0.30 * (1 - v) * (1 - v) * (1 - v);
+    lut[i] = Math.max(0, Math.min(1, v)) * 255;
   }
   return lut;
 }
-function applyAdjustPixels(d, a) {
+function applyAdjustPixels(d, a, w, h) {
   const sh = ((a.shadow || 0)) / 100;
   const hi = ((a.highlight || 0)) / 100;
   const br = ((a.brightness || 0)) / 100;
-  const toneLUT = sh !== 0 || hi !== 0 || br !== 0 ? buildEdToneLut(sh, hi, br) : null;
+  const wh = ((a.whites || 0)) / 100;
+  const bl = ((a.blacks || 0)) / 100;
+  const toneLUT = (sh !== 0 || hi !== 0 || br !== 0 || wh !== 0 || bl !== 0)
+    ? buildEdToneLut(sh, hi, br, wh, bl) : null;
   const st = ((a.saturation || 0)) / 100;
+  const vb = ((a.vibrance || 0)) / 100;
   const tp = ((a.colortemp || 0)) / 100;
   const tn = ((a.tint || 0)) / 100;
   // コントラストは 256 階調 LUT に畳む
@@ -6902,11 +6919,82 @@ function applyAdjustPixels(d, a) {
     r = cLUT[r < 0 ? 0 : (r > 255 ? 255 : Math.round(r))];
     g = cLUT[g < 0 ? 0 : (g > 255 ? 255 : Math.round(g))];
     b = cLUT[b < 0 ? 0 : (b > 255 ? 255 : Math.round(b))];
-    if (st !== 0) {
+    if (st !== 0 || vb !== 0) {
       const y = 0.299 * r + 0.587 * g + 0.114 * b;
-      r = y + (r - y) * satF; g = y + (g - y) * satF; b = y + (b - y) * satF;
+      // 自然な彩度は彩度の低い色ほど強く効く（肌色などを守る）
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      const satAmt = mx > 0 ? (mx - mn) / mx : 0;
+      const f = satF * (1 + vb * (1 - satAmt));
+      r = y + (r - y) * f; g = y + (g - y) * f; b = y + (b - y) * f;
     }
     d[i] = r; d[i + 1] = g; d[i + 2] = b;
+  }
+  const nr = Math.max(0, Math.min(100, a.noise || 0));
+  if (nr > 0 && w > 2 && h > 2) edNoiseReduce(d, w, h, nr);
+  const vg = ((a.vignette || 0)) / 100;
+  const gr = Math.max(0, Math.min(100, a.grain || 0));
+  if ((vg !== 0 || gr > 0) && w > 1 && h > 1) {
+    const cx = (w - 1) / 2, cy = (h - 1) / 2;
+    const maxDist = Math.sqrt(cx * cx + cy * cy) || 1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (vg !== 0) {
+          // 周辺減光: 左で四隅を暗く、右で明るく
+          const dist = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / maxDist;
+          const t = Math.max(0, Math.min(1, (dist - 0.35) / 0.65));
+          const f = Math.max(0.05, 1 + vg * 0.9 * t * t * (3 - 2 * t));
+          d[i] *= f; d[i + 1] *= f; d[i + 2] *= f;
+        }
+        if (gr > 0) {
+          // グレイン: 画素位置で決まる疑似乱数（かけ直しても模様が変わらない）。
+          // 中間調で強く、明部・暗部では弱める。
+          const hash = Math.sin((y * w + x) * 127.1) * 43758.5453;
+          const n = (hash - Math.floor(hash) - 0.5) * gr * 0.9;
+          const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+          const amt = n * Math.max(0.15, 1 - Math.abs(lum - 0.5) * 1.6);
+          d[i] += amt; d[i + 1] += amt; d[i + 2] += amt;
+        }
+      }
+    }
+  }
+}
+// ノイズ除去: 分離型ボックスブラーを作り、エッジ部では弱く混ぜる
+// （輪郭をなるべく残す簡易版）。
+function edNoiseReduce(d, w, h, nr) {
+  const radius = nr < 34 ? 1 : (nr < 67 ? 2 : 3);
+  const alpha = (nr / 100) * 0.85;
+  const src = new Uint8ClampedArray(d);
+  const tmp = new Float32Array(d.length);
+  const win = radius * 2 + 1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const xx = Math.max(0, Math.min(w - 1, x + k));
+        const i = (y * w + xx) * 4;
+        r += src[i]; g += src[i + 1]; b += src[i + 2];
+      }
+      const o = (y * w + x) * 4;
+      tmp[o] = r / win; tmp[o + 1] = g / win; tmp[o + 2] = b / win;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const yy = Math.max(0, Math.min(h - 1, y + k));
+        const i = (yy * w + x) * 4;
+        r += tmp[i]; g += tmp[i + 1]; b += tmp[i + 2];
+      }
+      const o = (y * w + x) * 4;
+      const br2 = r / win, bg2 = g / win, bb2 = b / win;
+      const diff = Math.abs(src[o] - br2) + Math.abs(src[o + 1] - bg2) + Math.abs(src[o + 2] - bb2);
+      const a2 = alpha / (1 + diff / 60);
+      d[o] = src[o] + (br2 - src[o]) * a2;
+      d[o + 1] = src[o + 1] + (bg2 - src[o + 1]) * a2;
+      d[o + 2] = src[o + 2] + (bb2 - src[o + 2]) * a2;
+    }
   }
 }
 document.querySelectorAll('#editor input[type="range"][data-adjust]').forEach(el => {
