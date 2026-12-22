@@ -4155,6 +4155,12 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
       <button id="ed-zoom-out">縮小</button>
       <button id="ed-rot-l">左回転</button>
       <button id="ed-rot-r">右回転</button>
+      <button data-tool="tilt">傾き補正</button>
+      <div class="ed-panel" id="ed-panel-tilt">
+        <div class="ed-hint">水平の傾きを補正（余白が出ないよう自動でズーム）</div>
+        <label>角度 <input type="range" id="ed-tilt-angle" min="-15" max="15" step="0.1" value="0"><span id="ed-tilt-angle-v">0.0°</span></label>
+        <div class="ed-row"><button id="ed-tilt-minus">-0.1°</button><button id="ed-tilt-plus">+0.1°</button><button id="ed-tilt-reset">リセット</button></div>
+      </div>
       <button data-tool="rect">赤枠挿入</button>
       <div class="ed-panel" id="ed-panel-rect">
         <div class="ed-hint">ドラッグした範囲に角丸の赤枠</div>
@@ -6123,7 +6129,7 @@ const ed = { tool: null, path: '', filename: '', dirty: false, cropRect: null, c
   mosaicBlocks: [4, 8, 16, 32, 64],
   blurRadii: [2, 5, 10, 20, 40],
   lineWidths: [4, 8, 16, 32, 64],
-  adjust: null, adjustBaseData: null };
+  adjust: null, adjustBaseData: null, tiltBase: null };
 
 // ---------------- 元画像比較 ----------------
 // 「上書き保存」の左のチェックボックス。チェック中は編集キャンバスの代わりに
@@ -6328,6 +6334,72 @@ function rotateEdCanvas(dir) {
 document.getElementById('ed-rot-l').onclick = () => rotateEdCanvas(-1);
 document.getElementById('ed-rot-r').onclick = () => rotateEdCanvas(1);
 
+// ---------------- tilt（傾き補正） ----------------
+// スライダー（-15〜+15度、0.1度刻み）で水平の傾きを補正する。
+// 調整前のキャンバスを基準スナップショットに保持し、そこから回転し直して
+// リアルタイムに反映する。回転で四隅に余白が出ないよう、角度と縦横比から
+// 必要な倍率を求めて自動でズームする（キャンバスの大きさは変えない）。
+// 回転・切抜き・リサイズ・1つ戻す・ツール切替で基準は破棄され、
+// スライダーは 0 に戻る（表示中の補正結果はそのまま残る）。
+function edTiltReset() {
+  ed.tiltBase = null;
+  const el = document.getElementById('ed-tilt-angle');
+  if (el) el.value = 0;
+  const v = document.getElementById('ed-tilt-angle-v');
+  if (v) v.textContent = '0.0°';
+}
+function ensureTiltBase() {
+  if (ed.tiltBase || !edCanvas.width || !edCanvas.height) return;
+  edPushHistory();
+  const c = document.createElement('canvas');
+  c.width = edCanvas.width; c.height = edCanvas.height;
+  c.getContext('2d').drawImage(edCanvas, 0, 0);
+  ed.tiltBase = c;
+}
+// 余白を埋めるのに必要な倍率。枠の四隅が回転後の画像に収まる条件から求める。
+function edTiltZoom(w, h, rad) {
+  const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+  return cos + Math.max(w / h, h / w) * sin;
+}
+let tiltQueued = false;
+function queueTiltApply() {
+  if (tiltQueued) return;
+  tiltQueued = true;
+  requestAnimationFrame(() => { tiltQueued = false; applyTilt(); });
+}
+function applyTilt() {
+  const base = ed.tiltBase;
+  if (!base || base.width !== edCanvas.width || base.height !== edCanvas.height) return;
+  const deg = parseFloat(document.getElementById('ed-tilt-angle').value) || 0;
+  document.getElementById('ed-tilt-angle-v').textContent = deg.toFixed(1) + '°';
+  const w = edCanvas.width, h = edCanvas.height;
+  const rad = deg * Math.PI / 180;
+  const zoom = edTiltZoom(w, h, rad);
+  edCtx.save();
+  edCtx.clearRect(0, 0, w, h);
+  edCtx.translate(w / 2, h / 2);
+  edCtx.rotate(rad);
+  edCtx.scale(zoom, zoom);
+  edCtx.drawImage(base, -w / 2, -h / 2);
+  edCtx.restore();
+  ed.dirty = true;
+}
+function setTiltAngle(deg) {
+  const el = document.getElementById('ed-tilt-angle');
+  el.value = Math.max(-15, Math.min(15, Math.round(deg * 10) / 10));
+  ensureTiltBase();
+  queueTiltApply();
+}
+document.getElementById('ed-tilt-angle').addEventListener('input', e => {
+  ensureTiltBase();
+  queueTiltApply();
+});
+document.getElementById('ed-tilt-minus').onclick = () =>
+  setTiltAngle((parseFloat(document.getElementById('ed-tilt-angle').value) || 0) - 0.1);
+document.getElementById('ed-tilt-plus').onclick = () =>
+  setTiltAngle((parseFloat(document.getElementById('ed-tilt-angle').value) || 0) + 0.1);
+document.getElementById('ed-tilt-reset').onclick = () => setTiltAngle(0);
+
 // ---------------- editor zoom（表示のみ。画像データは変えない） ----------------
 // デフォルトは画面内に収まる縮小表示(fit)。拡大・縮小ボタンで段階ズームし、
 // はみ出した分はスクロールで見られる。回転・切抜き・リサイズ・1つ戻す・
@@ -6511,6 +6583,7 @@ window.addEventListener('resize', updateBrushCursor);
 const ED_ADJUST_TOOLS = ['brightness', 'shadow', 'highlight', 'contrast', 'saturation', 'colortemp', 'tint'];
 function edAdjustReset() {
   ed.adjustBaseData = null;
+  edTiltReset();
   if (!ed.adjust) ed.adjust = {};
   for (const k of ED_ADJUST_TOOLS) ed.adjust[k] = 0;
   document.querySelectorAll('#editor input[type="range"][data-adjust]').forEach(el => {
