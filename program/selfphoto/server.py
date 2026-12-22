@@ -90,6 +90,46 @@ def save_shrink_config(cfg: dict) -> None:
 
 
 # ------------------------------------------------------------------
+# 登録フィルター: 編集画面の「調整」から登録したカスタムフィルター。
+# 名前と調整値（明るさ等の -100〜+100）の一覧をサーバ側に保存する。
+# ------------------------------------------------------------------
+CUSTOM_FILTERS_FILE = common.DATA_DIR / "custom_filters.json"
+CUSTOM_FILTER_KEYS = ("brightness", "shadow", "highlight", "contrast",
+                      "saturation", "colortemp", "tint")
+
+
+def load_custom_filters() -> list:
+    try:
+        data = json.loads(CUSTOM_FILTERS_FILE.read_text())
+    except Exception:
+        return []
+    if not isinstance(data, list):
+        return []
+    out = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()[:50]
+        if not name:
+            continue
+        values = {}
+        for k in CUSTOM_FILTER_KEYS:
+            try:
+                values[k] = max(-100, min(100, int(item.get(k, 0))))
+            except (TypeError, ValueError):
+                values[k] = 0
+        out.append({"name": name, **values})
+    return out
+
+
+def save_custom_filters(filters: list) -> None:
+    CUSTOM_FILTERS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CUSTOM_FILTERS_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(filters, indent=2, ensure_ascii=False))
+    os.replace(tmp, CUSTOM_FILTERS_FILE)
+
+
+# ------------------------------------------------------------------
 # sync: 別PCの selfphoto と1日1回・片方向で同期する（予備機用途・同期先は1箇所のみ）。
 # 写真ライブラリは大容量のため、増分同期のみ行う。データの流れは常に
 # 同期元→同期先の pull（同期先が取得しにいく）で、push は行わない。
@@ -1167,6 +1207,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_sync_config_save()
             elif path == "/api/shrink-config":
                 self.api_shrink_config_save()
+            elif path == "/api/custom-filters":
+                self.api_custom_filter_save()
+            elif path == "/api/custom-filters/delete":
+                self.api_custom_filter_delete()
             elif path == "/api/sync/role":
                 self.api_sync_role()
             elif path == "/api/sync/files":
@@ -1291,6 +1335,8 @@ class Handler(BaseHTTPRequestHandler):
             self.api_backup_config()
         elif path == "/api/shrink-config":
             self.send_json(load_shrink_config())
+        elif path == "/api/custom-filters":
+            self.send_json({"filters": load_custom_filters()})
         elif path == "/api/backup-status":
             self.api_backup_status()
         elif path == "/api/import-status":
@@ -2827,6 +2873,46 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_json({"ok": True, **cfg})
 
+    def api_custom_filter_save(self) -> None:
+        """調整値を新規フィルターとして登録する（同名は上書き）。"""
+        body = self._read_json_body()
+        if not isinstance(body, dict):
+            self.send_json({"error": "bad json"}, 400)
+            return
+        name = str(body.get("name") or "").strip()[:50]
+        if not name:
+            self.send_json({"error": "name required"}, 400)
+            return
+        entry = {"name": name}
+        for k in CUSTOM_FILTER_KEYS:
+            try:
+                entry[k] = max(-100, min(100, int(body.get(k, 0))))
+            except (TypeError, ValueError):
+                entry[k] = 0
+        filters = [f for f in load_custom_filters() if f["name"] != name]
+        filters.append(entry)
+        try:
+            save_custom_filters(filters)
+        except OSError as e:
+            self.send_json({"error": f"save failed: {e}"}, 500)
+            return
+        self.send_json({"ok": True, "filters": filters})
+
+    def api_custom_filter_delete(self) -> None:
+        """登録フィルターを名前で削除する。"""
+        body = self._read_json_body()
+        if not isinstance(body, dict):
+            self.send_json({"error": "bad json"}, 400)
+            return
+        name = str(body.get("name") or "").strip()
+        filters = [f for f in load_custom_filters() if f["name"] != name]
+        try:
+            save_custom_filters(filters)
+        except OSError as e:
+            self.send_json({"error": f"save failed: {e}"}, 500)
+            return
+        self.send_json({"ok": True, "filters": filters})
+
     def api_backup_config(self) -> None:
         """バックアップ設定を返す（パスワードはマスク）。"""
         from . import backup
@@ -4173,8 +4259,8 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
       </div>
       <button data-tool="filter">フィルター</button>
       <div class="ed-panel" id="ed-panel-filter">
-        <div class="ed-hint">フィルム調のフィルターを選ぶ（ナチュラルで元に戻る）</div>
-        <div class="ed-filter-grid">
+        <div class="ed-hint">フィルム調のフィルターを選ぶ（ナチュラルで元に戻る）。登録フィルターは右クリックで削除</div>
+        <div class="ed-filter-grid" id="ed-filter-grid">
           <button data-filter="natural" class="on">ナチュラル</button>
           <button data-filter="provia">プロビア調</button>
           <button data-filter="velvia">ベルビア調</button>
@@ -4185,6 +4271,18 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
           <button data-filter="acros">アクロス調</button>
           <button data-filter="sepia">セピア調</button>
         </div>
+      </div>
+      <button data-tool="adjust">調整</button>
+      <div class="ed-panel" id="ed-panel-adjust">
+        <div class="ed-hint">明るさ・色味をまとめて調整（各項目 -100〜+100、中央 0）</div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>明るさ</span><span id="ed-adj-brightness-v">0</span></div><input type="range" id="ed-adj-brightness" data-adjust="brightness" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>シャドウ</span><span id="ed-adj-shadow-v">0</span></div><input type="range" id="ed-adj-shadow" data-adjust="shadow" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>ハイライト</span><span id="ed-adj-highlight-v">0</span></div><input type="range" id="ed-adj-highlight" data-adjust="highlight" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>コントラスト</span><span id="ed-adj-contrast-v">0</span></div><input type="range" id="ed-adj-contrast" data-adjust="contrast" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>彩度</span><span id="ed-adj-saturation-v">0</span></div><input type="range" id="ed-adj-saturation" data-adjust="saturation" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色温度</span><span id="ed-adj-colortemp-v">0</span></div><input type="range" id="ed-adj-colortemp" data-adjust="colortemp" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色合い</span><span id="ed-adj-tint-v">0</span></div><input type="range" id="ed-adj-tint" data-adjust="tint" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-row"><button id="ed-adjust-reset">リセット</button><button id="ed-adjust-register">登録</button></div>
       </div>
       <button data-tool="rect">赤枠挿入</button>
       <div class="ed-panel" id="ed-panel-rect">
@@ -4225,18 +4323,6 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
       </div>
       <button id="ed-faceblur">顔ぼかし</button>
       <button id="ed-bgblur">背景ぼかし</button>
-      <button data-tool="adjust">調整</button>
-      <div class="ed-panel" id="ed-panel-adjust">
-        <div class="ed-hint">明るさ・色味をまとめて調整（各項目 -100〜+100、中央 0）</div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>明るさ</span><span id="ed-adj-brightness-v">0</span></div><input type="range" id="ed-adj-brightness" data-adjust="brightness" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>シャドウ</span><span id="ed-adj-shadow-v">0</span></div><input type="range" id="ed-adj-shadow" data-adjust="shadow" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>ハイライト</span><span id="ed-adj-highlight-v">0</span></div><input type="range" id="ed-adj-highlight" data-adjust="highlight" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>コントラスト</span><span id="ed-adj-contrast-v">0</span></div><input type="range" id="ed-adj-contrast" data-adjust="contrast" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>彩度</span><span id="ed-adj-saturation-v">0</span></div><input type="range" id="ed-adj-saturation" data-adjust="saturation" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色温度</span><span id="ed-adj-colortemp-v">0</span></div><input type="range" id="ed-adj-colortemp" data-adjust="colortemp" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色合い</span><span id="ed-adj-tint-v">0</span></div><input type="range" id="ed-adj-tint" data-adjust="tint" min="-100" max="100" step="1" value="0"></div>
-        <div class="ed-row"><button id="ed-adjust-reset">リセット</button></div>
-      </div>
       <button data-tool="resize">リサイズ</button>
       <div class="ed-panel" id="ed-panel-resize">
         <div class="ed-hint">いずれか1つを入力（縦横比は維持）</div>
@@ -6440,7 +6526,7 @@ function applyEdFilter(name) {
   ensureFilterBase();
   const base = ed.filterBaseData;
   if (!base || base.width !== edCanvas.width || base.height !== edCanvas.height) return;
-  const preset = ED_FILTERS[name] || {};
+  const preset = ED_FILTERS[name] || ED_CUSTOM_FILTERS[name] || {};
   const out = new ImageData(new Uint8ClampedArray(base.data), base.width, base.height);
   applyAdjustPixels(out.data, preset);
   if (preset.mono || preset.sepia) {
@@ -6462,6 +6548,73 @@ function applyEdFilter(name) {
 document.querySelectorAll('#ed-panel-filter [data-filter]').forEach(b => {
   b.onclick = () => applyEdFilter(b.dataset.filter);
 });
+
+// 登録フィルター（「調整」の登録ボタンで保存したカスタムフィルター）。
+// サーバ側 custom_filters.json に保存され、フィルターパネルの末尾に並ぶ。
+const ED_CUSTOM_FILTERS = {};
+function renderCustomFilters(list) {
+  for (const k of Object.keys(ED_CUSTOM_FILTERS)) delete ED_CUSTOM_FILTERS[k];
+  document.querySelectorAll('#ed-filter-grid [data-custom]').forEach(b => b.remove());
+  const grid = document.getElementById('ed-filter-grid');
+  for (const f of (list || [])) {
+    const key = 'custom:' + f.name;
+    ED_CUSTOM_FILTERS[key] = f;
+    const b = document.createElement('button');
+    b.dataset.filter = key;
+    b.dataset.custom = f.name;
+    b.textContent = f.name;
+    b.title = '右クリックで削除';
+    b.onclick = () => applyEdFilter(key);
+    b.oncontextmenu = async (e) => {
+      e.preventDefault();
+      if (!confirm(`登録フィルター「${f.name}」を削除しますか？`)) return;
+      try {
+        const r = await fetch('/api/custom-filters/delete', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: f.name }),
+        });
+        const j = await r.json();
+        if (j && j.ok) renderCustomFilters(j.filters);
+        else alert('削除に失敗しました');
+      } catch (err) { alert('削除に失敗しました（通信エラー）'); }
+    };
+    grid.appendChild(b);
+  }
+}
+async function loadCustomFilters() {
+  try {
+    const r = await fetch('/api/custom-filters');
+    const j = await r.json();
+    renderCustomFilters(j.filters || []);
+  } catch (err) { /* 読めなければ標準フィルターのみで続行 */ }
+}
+loadCustomFilters();
+// 「調整」の登録ボタン。今の調整値を名前付きで新規フィルターとして登録する
+// （同名は上書き）。登録後はフィルターパネルから選べるようになる。
+document.getElementById('ed-adjust-register').onclick = async () => {
+  const values = {};
+  let any = false;
+  for (const k of ED_ADJUST_TOOLS) {
+    values[k] = (ed.adjust && ed.adjust[k]) || 0;
+    if (values[k] !== 0) any = true;
+  }
+  if (!any && !confirm('全項目が 0 です。このまま登録しますか？')) return;
+  const name = prompt('フィルター名を入力してください');
+  if (name === null || !name.trim()) return;
+  try {
+    const r = await fetch('/api/custom-filters', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.trim(), ...values }),
+    });
+    const j = await r.json();
+    if (j && j.ok) {
+      renderCustomFilters(j.filters);
+      alert(`フィルター「${name.trim()}」を登録しました`);
+    } else {
+      alert('登録に失敗しました');
+    }
+  } catch (err) { alert('登録に失敗しました（通信エラー）'); }
+};
 
 // ---------------- editor zoom（表示のみ。画像データは変えない） ----------------
 // デフォルトは画面内に収まる縮小表示(fit)。拡大・縮小ボタンで段階ズームし、
