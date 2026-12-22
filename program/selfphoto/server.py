@@ -3933,6 +3933,8 @@ main { padding: 0 8px 80px 228px; }
   padding: 6px 10px; font-size: 12px; cursor: pointer;
 }
 #editor .ed-row button:hover { background: #33363c; }
+#editor .ed-row button.ed-apply { background: var(--accent); color: #fff; font-weight: bold; }
+#editor .ed-row button.ed-apply:hover { background: #6ba1ff; }
 #editor .ed-filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #editor .ed-filter-grid button {
   background: var(--chip); color: var(--fg); border: 0; border-radius: 6px;
@@ -4343,7 +4345,7 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
         <label><input type="radio" name="ed-ratio" value="4:3"> 4:3</label>
         <label><input type="radio" name="ed-ratio" value="3:2"> 3:2</label>
         <label><input type="radio" name="ed-ratio" value="16:9"> 16:9</label>
-        <div class="ed-row"><button id="ed-crop-apply">適用</button><button id="ed-crop-clear">クリア</button></div>
+        <div class="ed-row"><button id="ed-crop-apply" class="ed-apply">適用</button><button id="ed-crop-clear">クリア</button></div>
         <div class="ed-hint">ドラッグで範囲選択・枠内ドラッグで移動・枠辺ドラッグでサイズ変更</div>
       </div>
       <button data-tool="mosaic">モザイク</button>
@@ -4369,9 +4371,9 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
         <label>縦幅 <input type="number" id="ed-rs-h" min="1" max="8192" placeholder="px"></label>
         <div class="ed-hint">横幅プリセット</div>
         <div class="ed-row">
-          <button data-w="1980">1980</button><button data-w="1280">1280</button><button data-w="1024">1024</button><button data-w="320">320</button>
+          <button data-w="2048">2048</button><button data-w="1980">1980</button><button data-w="1280">1280</button><button data-w="1024">1024</button><button data-w="320">320</button>
         </div>
-        <div class="ed-row"><button id="ed-rs-apply">適用</button></div>
+        <div class="ed-row"><button id="ed-rs-apply" class="ed-apply">適用</button></div>
         <div class="ed-hint" id="ed-rs-cur"></div>
       </div>
       <button id="ed-rename">リネーム</button>
