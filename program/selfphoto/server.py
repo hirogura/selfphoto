@@ -3985,7 +3985,7 @@ main { padding: 0 8px 80px 228px; }
 }
 /* ---------------- sidebar selection buttons ---------------- */
 #sidebar nav button.on { background: var(--accent); color: #fff; }
-#nav-download, #nav-delete { display: none; }
+#nav-download, #nav-share, #nav-delete { display: none; }
 #nav-delete .ico { color: #ff9a9a; }
 /* ---------------- sidebar import ---------------- */
 #import-box {
@@ -4192,6 +4192,7 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
     <button id="nav-select"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/></svg></span><span class="lbl">複数選択</span></button>
     <button id="nav-settings"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.56V21a2 2 0 11-4 0v-.08a1.7 1.7 0 00-1.1-1.55 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-1.56-1H3a2 2 0 110-4h.08A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6a1.7 1.7 0 001-1.56V3a2 2 0 114 0v.08a1.7 1.7 0 001 1.55 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9v.01a1.7 1.7 0 001.56 1H21a2 2 0 110 4h-.08a1.7 1.7 0 00-1.52 1z"/></svg></span><span class="lbl">設定</span></button>
     <button id="nav-download"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M6.5 10.5L12 16l5.5-5.5"/><path d="M4 20h16"/></svg></span><span class="lbl">ダウンロード</span></button>
+    <button id="nav-share"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M5 13v6a1 1 0 001 1h12a1 1 0 001-1v-6"/></svg></span><span class="lbl">共有</span></button>
     <button id="nav-delete"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2"/><path d="M6 7l1 13a1 1 0 001 1h8a1 1 0 001-1l1-13"/></svg></span><span class="lbl">削除</span></button>
     <button id="nav-upload"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M6.5 9.5L12 4l5.5 5.5"/><path d="M4 20h16"/></svg></span><span class="lbl">アップロード</span></button>
   </nav>
@@ -5171,6 +5172,7 @@ function refreshSelectionUi() {
   if (selLbl) selLbl.textContent = state.selecting ? '解除' : '複数選択';
   document.getElementById('nav-select').classList.toggle('on', state.selecting);
   document.getElementById('nav-download').style.display = state.selecting ? 'flex' : 'none';
+  document.getElementById('nav-share').style.display = state.selecting ? 'flex' : 'none';
   document.getElementById('nav-delete').style.display = state.selecting ? 'flex' : 'none';
   // セルの表示更新
   document.querySelectorAll('.cell').forEach(c => {
@@ -5666,6 +5668,37 @@ async function deletePhotos(sel) {
 
 document.getElementById('nav-download').addEventListener('click', () =>
   downloadPhotos(state.photos.filter(p => state.selected.has(p.path))));
+
+// 複数選択中の「共有」: 選択した写真をまとめて OS の共有メニューへ渡す
+// （ファイル名などのテキストは付けない。動画は対象外）。
+document.getElementById('nav-share').addEventListener('click', async () => {
+  const sel = state.photos.filter(p => state.selected.has(p.path) && !p.isVideo);
+  if (!sel.length) { alert('共有する写真を選択してください'); return; }
+  if (!navigator.share) {
+    alert('このブラウザでは共有メニューを開けません（iPhone の Safari 等で使えます）');
+    return;
+  }
+  const btn = document.getElementById('nav-share');
+  btn.disabled = true;
+  try {
+    const files = await Promise.all(sel.map(async p => {
+      const r = await fetch(p.original);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const blob = await r.blob();
+      return new File([blob], p.filename,
+        { type: blob.type || 'image/jpeg', lastModified: Date.now() });
+    }));
+    if (navigator.canShare && !navigator.canShare({ files })) {
+      alert('この形式のファイルは共有できません');
+      return;
+    }
+    await navigator.share({ files });
+  } catch (err) {
+    if (err && err.name !== 'AbortError') alert('共有に失敗しました: ' + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // 写真（複数可）をまとめてダウンロードする。サイドバーのダウンロードと右クリックのダウンロードで共通。
 async function downloadPhotos(sel) {
@@ -6206,7 +6239,7 @@ document.getElementById('lb-share').onclick = async () => {
     return;
   }
   try {
-    await navigator.share({ files: [file], title: p.filename });
+    await navigator.share({ files: [file] });
   } catch (err) {
     // ユーザーが共有シートを閉じた場合（AbortError）は何もしない
     if (err && err.name !== 'AbortError') alert('共有に失敗しました: ' + err.message);
