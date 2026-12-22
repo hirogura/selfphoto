@@ -3832,6 +3832,12 @@ main { padding: 0 8px 80px 228px; }
   padding: 6px 10px; font-size: 12px; cursor: pointer;
 }
 #editor .ed-row button:hover { background: #33363c; }
+#editor .ed-filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#editor .ed-filter-grid button {
+  background: var(--chip); color: var(--fg); border: 0; border-radius: 6px;
+  padding: 8px 4px; font-size: 12px; cursor: pointer;
+}
+#editor .ed-filter-grid button.on { background: var(--accent); color: #fff; }
 #editor .ed-hint { color: var(--muted); font-size: 11px; }
 #editor .ed-savebar {
   flex: none; display: flex; gap: 8px; justify-content: center; padding: 12px;
@@ -4160,6 +4166,21 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
         <div class="ed-hint">水平の傾きを補正（余白が出ないよう自動でズーム）</div>
         <label>角度 <input type="range" id="ed-tilt-angle" min="-15" max="15" step="0.1" value="0"><span id="ed-tilt-angle-v">0.0°</span></label>
         <div class="ed-row"><button id="ed-tilt-minus">-0.1°</button><button id="ed-tilt-plus">+0.1°</button><button id="ed-tilt-reset">リセット</button></div>
+      </div>
+      <button data-tool="filter">フィルター</button>
+      <div class="ed-panel" id="ed-panel-filter">
+        <div class="ed-hint">フィルム調のフィルターを選ぶ（ナチュラルで元に戻る）</div>
+        <div class="ed-filter-grid">
+          <button data-filter="natural" class="on">ナチュラル</button>
+          <button data-filter="provia">プロビア調</button>
+          <button data-filter="velvia">ベルビア調</button>
+          <button data-filter="astia">アスティア調</button>
+          <button data-filter="classic-chrome">クラシッククローム調</button>
+          <button data-filter="classic-neg">クラシックネガ調</button>
+          <button data-filter="eterna">エテルナ調</button>
+          <button data-filter="acros">アクロス調</button>
+          <button data-filter="sepia">セピア調</button>
+        </div>
       </div>
       <button data-tool="rect">赤枠挿入</button>
       <div class="ed-panel" id="ed-panel-rect">
@@ -6129,7 +6150,7 @@ const ed = { tool: null, path: '', filename: '', dirty: false, cropRect: null, c
   mosaicBlocks: [4, 8, 16, 32, 64],
   blurRadii: [2, 5, 10, 20, 40],
   lineWidths: [4, 8, 16, 32, 64],
-  adjust: null, adjustBaseData: null, tiltBase: null };
+  adjust: null, adjustBaseData: null, tiltBase: null, filterBaseData: null };
 
 // ---------------- 元画像比較 ----------------
 // 「上書き保存」の左のチェックボックス。チェック中は編集キャンバスの代わりに
@@ -6400,6 +6421,67 @@ document.getElementById('ed-tilt-plus').onclick = () =>
   setTiltAngle((parseFloat(document.getElementById('ed-tilt-angle').value) || 0) + 0.1);
 document.getElementById('ed-tilt-reset').onclick = () => setTiltAngle(0);
 
+// ---------------- filter（フィルム調フィルター） ----------------
+// スペースアプリ「カメラ・写真編集」と同じフィルム調プリセット。
+// 適用前のキャンバスを基準スナップショットに保持し、そこから選んだ
+// フィルターをかけ直す（重ね掛けにならない）。ナチュラルで基準に戻る。
+// 回転・切抜き・リサイズ・1つ戻す・ツール切替で基準は破棄され、
+// 選択はナチュラルに戻る（表示中の結果はそのまま残る）。
+// 値はトーン調整（明るさ/シャドウ/ハイライト/コントラスト/彩度/色温度/色合い）
+// の -100〜+100 と同じ尺度。mono はモノクロ化、sepia はセピア化の後処理。
+const ED_FILTERS = {
+  'natural': {},
+  'provia': { contrast: 15, saturation: 20, shadow: -5, highlight: -5 },
+  'velvia': { contrast: 25, saturation: 45, shadow: -10, highlight: -10, colortemp: 5 },
+  'astia': { brightness: 5, contrast: 5, saturation: 10, shadow: 10, highlight: -10 },
+  'classic-chrome': { contrast: 20, saturation: -35, shadow: -10, colortemp: -5, tint: -5 },
+  'classic-neg': { contrast: 30, saturation: -15, shadow: -15, highlight: 10, colortemp: 10, tint: 10 },
+  'eterna': { contrast: -15, saturation: -25, shadow: 15, highlight: -15 },
+  'acros': { contrast: 25, mono: true },
+  'sepia': { contrast: 10, sepia: true },
+};
+function edFilterReset() {
+  ed.filterBaseData = null;
+  document.querySelectorAll('#ed-panel-filter [data-filter]').forEach(b =>
+    b.classList.toggle('on', b.dataset.filter === 'natural'));
+}
+function ensureFilterBase() {
+  if (ed.filterBaseData || !edCanvas.width || !edCanvas.height) return;
+  edPushHistory();
+  try {
+    ed.filterBaseData = edCtx.getImageData(0, 0, edCanvas.width, edCanvas.height);
+  } catch (err) {
+    ed.filterBaseData = null;
+    alert('画像が大きすぎるためフィルターを適用できません');
+  }
+}
+function applyEdFilter(name) {
+  ensureFilterBase();
+  const base = ed.filterBaseData;
+  if (!base || base.width !== edCanvas.width || base.height !== edCanvas.height) return;
+  const preset = ED_FILTERS[name] || {};
+  const out = new ImageData(new Uint8ClampedArray(base.data), base.width, base.height);
+  applyAdjustPixels(out.data, preset);
+  if (preset.mono || preset.sepia) {
+    const d = out.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const y = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      if (preset.sepia) {
+        d[i] = y * 1.07; d[i + 1] = y * 0.91; d[i + 2] = y * 0.71;
+      } else {
+        d[i] = d[i + 1] = d[i + 2] = y;
+      }
+    }
+  }
+  edCtx.putImageData(out, 0, 0);
+  document.querySelectorAll('#ed-panel-filter [data-filter]').forEach(b =>
+    b.classList.toggle('on', b.dataset.filter === name));
+  ed.dirty = true;
+}
+document.querySelectorAll('#ed-panel-filter [data-filter]').forEach(b => {
+  b.onclick = () => applyEdFilter(b.dataset.filter);
+});
+
 // ---------------- editor zoom（表示のみ。画像データは変えない） ----------------
 // デフォルトは画面内に収まる縮小表示(fit)。拡大・縮小ボタンで段階ズームし、
 // はみ出した分はスクロールで見られる。回転・切抜き・リサイズ・1つ戻す・
@@ -6584,6 +6666,7 @@ const ED_ADJUST_TOOLS = ['brightness', 'shadow', 'highlight', 'contrast', 'satur
 function edAdjustReset() {
   ed.adjustBaseData = null;
   edTiltReset();
+  edFilterReset();
   if (!ed.adjust) ed.adjust = {};
   for (const k of ED_ADJUST_TOOLS) ed.adjust[k] = 0;
   document.querySelectorAll('#editor input[type="range"][data-adjust]').forEach(el => {
