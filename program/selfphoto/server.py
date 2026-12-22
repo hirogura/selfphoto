@@ -3838,6 +3838,10 @@ main { padding: 0 8px 80px 228px; }
   padding: 8px 4px; font-size: 12px; cursor: pointer;
 }
 #editor .ed-filter-grid button.on { background: var(--accent); color: #fff; }
+#editor .ed-adjust-item { display: flex; flex-direction: column; gap: 2px; }
+#editor .ed-adjust-head { display: flex; justify-content: space-between; font-size: 12px; }
+#editor .ed-adjust-head span:last-child { color: var(--muted); }
+#editor .ed-adjust-item input[type="range"] { width: 100%; }
 #editor .ed-hint { color: var(--muted); font-size: 11px; }
 #editor .ed-savebar {
   flex: none; display: flex; gap: 8px; justify-content: center; padding: 12px;
@@ -4221,40 +4225,17 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
       </div>
       <button id="ed-faceblur">顔ぼかし</button>
       <button id="ed-bgblur">背景ぼかし</button>
-      <button data-tool="brightness">明るさ</button>
-      <div class="ed-panel" id="ed-panel-brightness">
-        <div class="ed-hint">画像全体の明るさを調整（右で明るく）</div>
-        <label>明るさ <input type="range" id="ed-adj-brightness" data-adjust="brightness" min="-100" max="100" step="1" value="0"><span id="ed-adj-brightness-v">0</span></label>
-      </div>
-      <button data-tool="shadow">シャドウ</button>
-      <div class="ed-panel" id="ed-panel-shadow">
-        <div class="ed-hint">暗い部分だけ調整（右で明るく）</div>
-        <label>シャドウ <input type="range" id="ed-adj-shadow" data-adjust="shadow" min="-100" max="100" step="1" value="0"><span id="ed-adj-shadow-v">0</span></label>
-      </div>
-      <button data-tool="highlight">ハイライト</button>
-      <div class="ed-panel" id="ed-panel-highlight">
-        <div class="ed-hint">明るい部分だけ調整（右で明るく）</div>
-        <label>ハイライト <input type="range" id="ed-adj-highlight" data-adjust="highlight" min="-100" max="100" step="1" value="0"><span id="ed-adj-highlight-v">0</span></label>
-      </div>
-      <button data-tool="contrast">コントラスト</button>
-      <div class="ed-panel" id="ed-panel-contrast">
-        <div class="ed-hint">明暗の差を調整（右で強調）</div>
-        <label>コントラスト <input type="range" id="ed-adj-contrast" data-adjust="contrast" min="-100" max="100" step="1" value="0"><span id="ed-adj-contrast-v">0</span></label>
-      </div>
-      <button data-tool="saturation">彩度</button>
-      <div class="ed-panel" id="ed-panel-saturation">
-        <div class="ed-hint">色の濃さを調整（右で濃く）</div>
-        <label>彩度 <input type="range" id="ed-adj-saturation" data-adjust="saturation" min="-100" max="100" step="1" value="0"><span id="ed-adj-saturation-v">0</span></label>
-      </div>
-      <button data-tool="colortemp">色温度</button>
-      <div class="ed-panel" id="ed-panel-colortemp">
-        <div class="ed-hint">色温度を調整（右で高く・暖かく）</div>
-        <label>色温度 <input type="range" id="ed-adj-colortemp" data-adjust="colortemp" min="-100" max="100" step="1" value="0"><span id="ed-adj-colortemp-v">0</span></label>
-      </div>
-      <button data-tool="tint">色合い</button>
-      <div class="ed-panel" id="ed-panel-tint">
-        <div class="ed-hint">グリーンとマゼンタのバランスを調整（右でマゼンタ寄り）</div>
-        <label>色合い <input type="range" id="ed-adj-tint" data-adjust="tint" min="-100" max="100" step="1" value="0"><span id="ed-adj-tint-v">0</span></label>
+      <button data-tool="adjust">調整</button>
+      <div class="ed-panel" id="ed-panel-adjust">
+        <div class="ed-hint">明るさ・色味をまとめて調整（各項目 -100〜+100、中央 0）</div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>明るさ</span><span id="ed-adj-brightness-v">0</span></div><input type="range" id="ed-adj-brightness" data-adjust="brightness" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>シャドウ</span><span id="ed-adj-shadow-v">0</span></div><input type="range" id="ed-adj-shadow" data-adjust="shadow" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>ハイライト</span><span id="ed-adj-highlight-v">0</span></div><input type="range" id="ed-adj-highlight" data-adjust="highlight" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>コントラスト</span><span id="ed-adj-contrast-v">0</span></div><input type="range" id="ed-adj-contrast" data-adjust="contrast" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>彩度</span><span id="ed-adj-saturation-v">0</span></div><input type="range" id="ed-adj-saturation" data-adjust="saturation" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色温度</span><span id="ed-adj-colortemp-v">0</span></div><input type="range" id="ed-adj-colortemp" data-adjust="colortemp" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色合い</span><span id="ed-adj-tint-v">0</span></div><input type="range" id="ed-adj-tint" data-adjust="tint" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-row"><button id="ed-adjust-reset">リセット</button></div>
       </div>
       <button data-tool="resize">リサイズ</button>
       <div class="ed-panel" id="ed-panel-resize">
@@ -6640,7 +6621,7 @@ document.querySelectorAll('#editor .ed-side > button[data-tool]').forEach(b => {
     cancelShape(true);
     // 調整ツール以外に移ったら調整の基準スナップショットを捨てる
     // （古い基準に古いスライダー値を重ね掛けしないため）
-    if (!ed.tool || ED_ADJUST_TOOLS.indexOf(ed.tool) < 0) edAdjustReset();
+    if (ed.tool !== 'adjust') edAdjustReset();
     updateBrushCursor();
   };
 });
@@ -6773,6 +6754,18 @@ document.querySelectorAll('#editor input[type="range"][data-adjust]').forEach(el
     if (ed.adjustBaseData) { ed.dirty = true; queueAdjustApply(); }
   });
 });
+// 調整パネルのリセット。全項目を 0 に戻して基準スナップショットから
+// かけ直す（基準と履歴は保持するので、続けて調整し直せる）。
+document.getElementById('ed-adjust-reset').onclick = () => {
+  if (!ed.adjust) ed.adjust = {};
+  for (const k of ED_ADJUST_TOOLS) ed.adjust[k] = 0;
+  document.querySelectorAll('#editor input[type="range"][data-adjust]').forEach(el => {
+    el.value = 0;
+    const v = document.getElementById(el.id + '-v');
+    if (v) v.textContent = '0';
+  });
+  if (ed.adjustBaseData) queueAdjustApply();
+};
 
 // ---------------- brush cursor ----------------
 // モザイク・ぼかし選択中は、写真上のカーソルを「太さ」と同じ直径の円にする
