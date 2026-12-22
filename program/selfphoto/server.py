@@ -4251,6 +4251,7 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
     <button id="lb-newtab">新タブ</button>
     <button id="lb-dl">DL</button>
     <button id="lb-dl-s">縮DL</button>
+    <button id="lb-share">共有</button>
     <button id="lb-prev">←</button>
     <button id="lb-next">→</button>
     <div class="rail-spacer"></div>
@@ -6063,6 +6064,8 @@ function showLb() {
   document.getElementById('lb-zoom-out').style.display = p.isVideo ? 'none' : 'block';
   document.getElementById('lb-zoom-label').style.display = p.isVideo ? 'none' : 'block';
   document.getElementById('lb-dl-s').style.display = p.isVideo ? 'none' : 'block';
+  document.getElementById('lb-share').style.display = p.isVideo ? 'none' : 'block';
+  lbSharePrefetch(p);
   history.replaceState(null, '', '#p=' + encodeURIComponent(p.path));
 }
 // ---------------- viewer zoom ----------------
@@ -6166,6 +6169,48 @@ document.getElementById('lb-dl-s').onclick = async () => {
   const p = state.photos[lbIndex];
   if (!p) return;
   await downloadResized(p);
+};
+// 共有: 写真ファイルを添付して OS の共有メニュー（iPhone の共有シート）を開く。
+// iOS Safari はタップ直後でないと共有を開けない場合があるため、共有が使える
+// 環境ではビューア表示時に元ファイルを先読みしておく（lbShareCache）。
+let lbShareCache = { path: null, file: null, promise: null };
+function lbSharePrefetch(p) {
+  if (!p || p.isVideo || !navigator.canShare) return;
+  if (lbShareCache.path === p.path) return;
+  const cache = { path: p.path, file: null, promise: null };
+  cache.promise = fetch(p.original)
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+    .then(blob => {
+      cache.file = new File([blob], p.filename,
+        { type: blob.type || 'image/jpeg', lastModified: Date.now() });
+      return cache.file;
+    })
+    .catch(() => null);
+  lbShareCache = cache;
+}
+document.getElementById('lb-share').onclick = async () => {
+  const p = state.photos[lbIndex];
+  if (!p) return;
+  if (!navigator.share) {
+    alert('このブラウザでは共有メニューを開けません（iPhone の Safari 等で使えます）');
+    return;
+  }
+  let file = (lbShareCache.path === p.path) ? lbShareCache.file : null;
+  if (!file) {
+    lbSharePrefetch(p);
+    file = lbShareCache.promise ? await lbShareCache.promise : null;
+  }
+  if (!file) { alert('写真の読み込みに失敗しました'); return; }
+  if (navigator.canShare && !navigator.canShare({ files: [file] })) {
+    alert('この形式のファイルは共有できません');
+    return;
+  }
+  try {
+    await navigator.share({ files: [file], title: p.filename });
+  } catch (err) {
+    // ユーザーが共有シートを閉じた場合（AbortError）は何もしない
+    if (err && err.name !== 'AbortError') alert('共有に失敗しました: ' + err.message);
+  }
 };
 document.getElementById('lb-newtab').onclick = (e) => {
   e.stopPropagation();
