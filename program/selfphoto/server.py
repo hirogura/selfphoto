@@ -95,8 +95,8 @@ def save_shrink_config(cfg: dict) -> None:
 # ------------------------------------------------------------------
 CUSTOM_FILTERS_FILE = common.DATA_DIR / "custom_filters.json"
 CUSTOM_FILTER_KEYS = ("brightness", "contrast", "highlight", "shadow", "whites",
-                      "blacks", "colortemp", "tint", "vibrance", "saturation",
-                      "vignette", "grain", "noise")
+                      "blacks", "colortemp", "tint", "colorcast", "vibrance",
+                      "saturation", "vignette", "grain", "noise")
 
 
 def load_custom_filters() -> list:
@@ -4309,6 +4309,7 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>黒レベル</span><span id="ed-adj-blacks-v">0</span></div><input type="range" id="ed-adj-blacks" data-adjust="blacks" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色温度</span><span id="ed-adj-colortemp-v">0</span></div><input type="range" id="ed-adj-colortemp" data-adjust="colortemp" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色合い</span><span id="ed-adj-tint-v">0</span></div><input type="range" id="ed-adj-tint" data-adjust="tint" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色かぶり補正</span><span id="ed-adj-colorcast-v">0</span></div><input type="range" id="ed-adj-colorcast" data-adjust="colorcast" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>自然な彩度</span><span id="ed-adj-vibrance-v">0</span></div><input type="range" id="ed-adj-vibrance" data-adjust="vibrance" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>彩度</span><span id="ed-adj-saturation-v">0</span></div><input type="range" id="ed-adj-saturation" data-adjust="saturation" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>周辺減光</span><span id="ed-adj-vignette-v">0</span></div><input type="range" id="ed-adj-vignette" data-adjust="vignette" min="-100" max="100" step="1" value="0"></div>
@@ -7028,7 +7029,7 @@ window.addEventListener('resize', updateBrushCursor);
 // 回転・切抜き・リサイズ・筆操作・1つ戻す・ツール切替で基準は破棄され、
 // スライダーは 0 に戻る。保存時には表示中の内容がそのまま使われる。
 const ED_ADJUST_TOOLS = ['brightness', 'contrast', 'highlight', 'shadow', 'whites', 'blacks',
-  'colortemp', 'tint', 'vibrance', 'saturation', 'vignette', 'grain', 'noise'];
+  'colortemp', 'tint', 'colorcast', 'vibrance', 'saturation', 'vignette', 'grain', 'noise'];
 function edAdjustReset(skipFlush) {
   // 基準を捨てる前に、プレビュー表示中の内容を元解像度で確定させる
   if (!skipFlush) flushEdPreview();
@@ -7126,7 +7127,27 @@ function applyAdjustPixels(d, a, w, h) {
   const cf = (259 * (cc + 255)) / (255 * (259 - cc));
   const cLUT = new Uint8ClampedArray(256);
   for (let i = 0; i < 256; i++) cLUT[i] = (i - 128) * cf + 128;
-  const rG = 1 + 0.28 * tp, bG = 1 - 0.28 * tp;
+  let rG = 1 + 0.28 * tp, bG = 1 - 0.28 * tp, gG = 1;
+  // 色かぶり補正: 画像全体の平均色がグレーになるよう RGB のゲインを揃える
+  // （グレーワールド方式）。右で補正を強め、左で色かぶりを強める。
+  const cast = ((a.colorcast || 0)) / 100;
+  if (cast !== 0) {
+    let sr = 0, sg = 0, sb = 0, n = 0;
+    const step = Math.max(1, Math.floor(d.length / 4 / 50000)) * 4;
+    for (let i = 0; i < d.length; i += step) {
+      sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; n++;
+    }
+    if (n > 0) {
+      const mr = sr / n, mg = sg / n, mb = sb / n;
+      const target = (mr + mg + mb) / 3;
+      const gain = m => {
+        if (m <= 0) return 1;
+        const full = Math.max(0.5, Math.min(2, target / m));
+        return 1 + (full - 1) * cast;
+      };
+      rG *= gain(mr); gG *= gain(mg); bG *= gain(mb);
+    }
+  }
   // 色合いは Lightroom と同じ向き（右=マゼンタ寄り、左=グリーン寄り）
   const gOff = -40 * tn;
   const satF = 1 + st;
@@ -7146,7 +7167,7 @@ function applyAdjustPixels(d, a, w, h) {
         b = target + (b - lum) * scale;
       }
     }
-    r *= rG; g += gOff; b *= bG;
+    r *= rG; g = g * gG + gOff; b *= bG;
     r = cLUT[r < 0 ? 0 : (r > 255 ? 255 : Math.round(r))];
     g = cLUT[g < 0 ? 0 : (g > 255 ? 255 : Math.round(g))];
     b = cLUT[b < 0 ? 0 : (b > 255 ? 255 : Math.round(b))];
