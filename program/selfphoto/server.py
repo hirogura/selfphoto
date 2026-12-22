@@ -3876,6 +3876,16 @@ main { padding: 0 8px 80px 228px; }
 #editor.comparing #ed-cropbox { visibility: hidden; }
 #editor .ed-canvas-wrap.zoomed #ed-original { display: none; max-width: none; max-height: none; }
 #editor.comparing .ed-canvas-wrap.zoomed #ed-original { display: block; margin: 0 auto; }
+/* グリッド線（三分割）。キャンバスの表示範囲に重ねる */
+#ed-grid {
+  position: absolute; display: none; z-index: 1; pointer-events: none;
+  background-image:
+    linear-gradient(to right, transparent calc(33.333% - 0.5px), rgba(255,255,255,.55) calc(33.333% - 0.5px), rgba(255,255,255,.55) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px)),
+    linear-gradient(to right, transparent calc(66.667% - 0.5px), rgba(255,255,255,.55) calc(66.667% - 0.5px), rgba(255,255,255,.55) calc(66.667% + 0.5px), transparent calc(66.667% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(33.333% - 0.5px), rgba(255,255,255,.55) calc(33.333% - 0.5px), rgba(255,255,255,.55) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(66.667% - 0.5px), rgba(255,255,255,.55) calc(66.667% - 0.5px), rgba(255,255,255,.55) calc(66.667% + 0.5px), transparent calc(66.667% + 0.5px));
+}
+#editor.comparing #ed-grid { visibility: hidden; }
 #ed-cropbox {
   position: absolute; display: none; z-index: 2; pointer-events: none;
   border: 2px dashed var(--accent); background: rgba(76,141,255,.12);
@@ -4254,7 +4264,7 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
 <div id="editor">
   <div class="ed-head"><span id="ed-title"></span></div>
   <div class="ed-main">
-    <div class="ed-canvas-wrap" id="ed-wrap"><canvas id="ed-canvas"></canvas><img id="ed-original" alt=""><div id="ed-cropbox"><span class="cb-h nw"></span><span class="cb-h ne"></span><span class="cb-h sw"></span><span class="cb-h se"></span><span class="cb-h n"></span><span class="cb-h s"></span><span class="cb-h w"></span><span class="cb-h e"></span></div></div>
+    <div class="ed-canvas-wrap" id="ed-wrap"><canvas id="ed-canvas"></canvas><div id="ed-grid"></div><img id="ed-original" alt=""><div id="ed-cropbox"><span class="cb-h nw"></span><span class="cb-h ne"></span><span class="cb-h sw"></span><span class="cb-h se"></span><span class="cb-h n"></span><span class="cb-h s"></span><span class="cb-h w"></span><span class="cb-h e"></span></div></div>
     <div class="ed-side">
       <button data-tool="hand">手のひら</button>
       <div class="ed-panel" id="ed-panel-hand">
@@ -4363,6 +4373,8 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
   </div>
   <div class="ed-savebar">
     <label id="ed-compare-label"><input type="checkbox" id="ed-compare">元画像と比較する</label>
+    <label id="ed-grid-label"><input type="checkbox" id="ed-grid-check">グリッド線</label>
+    <button id="ed-undo2">1つ戻す</button>
     <button id="ed-overwrite">上書き保存</button>
     <button id="ed-saveas">別名保存</button>
     <button id="ed-tolibrary">編集フォルダに保存</button>
@@ -6715,10 +6727,13 @@ function edHistoryURL() {
   return edCanvas.toDataURL('image/jpeg', 0.92);
 }
 function updateUndoButton() {
-  const b = document.getElementById('ed-undo');
-  if (b) b.disabled = !(ed.history && ed.history.length);
+  const disabled = !(ed.history && ed.history.length);
+  for (const id of ['ed-undo', 'ed-undo2']) {
+    const b = document.getElementById(id);
+    if (b) b.disabled = disabled;
+  }
 }
-document.getElementById('ed-undo').onclick = () => {
+function edUndoOnce() {
   const url = ed.history && ed.history.pop();
   updateUndoButton();
   edAdjustReset();
@@ -6734,7 +6749,28 @@ document.getElementById('ed-undo').onclick = () => {
   };
   img.onerror = () => alert('1つ戻せませんでした');
   img.src = url;
-};
+}
+document.getElementById('ed-undo').onclick = edUndoOnce;
+document.getElementById('ed-undo2').onclick = edUndoOnce;
+
+// グリッド線（三分割）の表示切替。キャンバスの表示範囲に重ね、
+// ズーム・回転・リサイズ等で表示サイズが変わったら追従する。
+const edGrid = document.getElementById('ed-grid');
+const edGridCheck = document.getElementById('ed-grid-check');
+function updateEdGrid() {
+  if (!edGridCheck.checked || !edCanvas.clientWidth) {
+    edGrid.style.display = 'none';
+    return;
+  }
+  edGrid.style.display = 'block';
+  edGrid.style.left = edCanvas.offsetLeft + 'px';
+  edGrid.style.top = edCanvas.offsetTop + 'px';
+  edGrid.style.width = edCanvas.clientWidth + 'px';
+  edGrid.style.height = edCanvas.clientHeight + 'px';
+}
+edGridCheck.addEventListener('change', updateEdGrid);
+if (window.ResizeObserver) new ResizeObserver(updateEdGrid).observe(edCanvas);
+window.addEventListener('resize', updateEdGrid);
 // ---------------- rename（拡張子より前を変更） ----------------
 document.getElementById('ed-rename').onclick = async () => {
   const cur = ed.filename || '';
