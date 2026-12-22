@@ -6349,7 +6349,7 @@ function openEditor(shrink) {
   ed.tool = null; ed.dirty = false; ed.cropRect = null; ed.cropDrag = null; ed.cropMove = null; ed.cropResize = null; ed.pan = null;
   ed.shapeDrag = null; ed.dragSnap = null;
   ed.history = []; updateUndoButton();
-  edAdjustReset();
+  edAdjustReset(true);
   document.querySelectorAll('#editor .ed-side > button[data-tool]').forEach(x => x.classList.remove('on'));
   document.querySelectorAll('#editor .ed-panel').forEach(x => x.classList.remove('on'));
   edCropBox.style.display = 'none';
@@ -6387,6 +6387,8 @@ function closeEditor(force) {
   syncBodyScroll();
   ed.tool = null; ed.dirty = false; ed.cropRect = null; ed.cropMove = null; ed.cropResize = null; ed.pan = null;
   ed.adjustBaseData = null;
+  ed.previewPending = null;
+  ed.adjustProxy = null; ed.filterProxy = null; ed.tiltProxy = null;
 }
 document.getElementById('lb-edit').onclick = () => openEditor();
 // 縮編は右クリックメニューの「縮小編集」と同じく、設定された基準・サイズで縮小して編集画面を開く
@@ -6532,6 +6534,55 @@ function rotateEdCanvas(dir) {
 document.getElementById('ed-rot-l').onclick = () => rotateEdCanvas(-1);
 document.getElementById('ed-rot-r').onclick = () => rotateEdCanvas(1);
 
+// ---------------- 低解像度プレビュー（高解像度写真の高速化） ----------------
+// 調整・フィルター・傾き補正は、操作中は長辺 ED_PROXY_MAX px の
+// 低解像度コピーに適用して表示し、スライダーを離したとき・ツール切替・
+// 保存・履歴記録の直前に元解像度へ適用し直す（flushEdPreview）。
+// 表示は低解像度を拡大したものになるが、保存される画像は元解像度のまま。
+const ED_PROXY_MAX = 1600;
+function edProxySize(w, h) {
+  const m = Math.max(w, h);
+  if (m <= ED_PROXY_MAX) return null;
+  const s = ED_PROXY_MAX / m;
+  return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) };
+}
+function edMakeProxyCanvas(srcCanvas) {
+  const size = edProxySize(srcCanvas.width, srcCanvas.height);
+  if (!size) return null;
+  const c = document.createElement('canvas');
+  c.width = size.w; c.height = size.h;
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(srcCanvas, 0, 0, size.w, size.h);
+  return c;
+}
+function edMakeProxyFromImageData(base) {
+  const size = edProxySize(base.width, base.height);
+  if (!size) return null;
+  const full = document.createElement('canvas');
+  full.width = base.width; full.height = base.height;
+  full.getContext('2d').putImageData(
+    new ImageData(new Uint8ClampedArray(base.data), base.width, base.height), 0, 0);
+  const canvas = edMakeProxyCanvas(full);
+  if (!canvas) return null;
+  return { canvas, data: canvas.getContext('2d').getImageData(0, 0, size.w, size.h) };
+}
+function edDrawProxy(proxyCanvas) {
+  edCtx.save();
+  edCtx.imageSmoothingQuality = 'high';
+  edCtx.drawImage(proxyCanvas, 0, 0, edCanvas.width, edCanvas.height);
+  edCtx.restore();
+}
+// プレビュー表示中の内容を元解像度で適用し直す。未適用がなければ何もしない。
+function flushEdPreview() {
+  const pending = ed.previewPending;
+  if (!pending) return;
+  ed.previewPending = null;
+  if (pending.kind === 'adjust') applyAdjustmentsFull();
+  else if (pending.kind === 'filter') applyEdFilterFull(pending.name);
+  else if (pending.kind === 'tilt') applyTiltFull();
+}
+
 // ---------------- tilt（傾き補正） ----------------
 // スライダー（-15〜+15度、0.1度刻み）で水平の傾きを補正する。
 // 調整前のキャンバスを基準スナップショットに保持し、そこから回転し直して
@@ -6541,6 +6592,7 @@ document.getElementById('ed-rot-r').onclick = () => rotateEdCanvas(1);
 // スライダーは 0 に戻る（表示中の補正結果はそのまま残る）。
 function edTiltReset() {
   ed.tiltBase = null;
+  ed.tiltProxy = null;
   const el = document.getElementById('ed-tilt-angle');
   if (el) el.value = 0;
   const v = document.getElementById('ed-tilt-angle-v');
@@ -6563,35 +6615,57 @@ let tiltQueued = false;
 function queueTiltApply() {
   if (tiltQueued) return;
   tiltQueued = true;
-  requestAnimationFrame(() => { tiltQueued = false; applyTilt(); });
+  requestAnimationFrame(() => { tiltQueued = false; applyTiltPreview(); });
 }
-function applyTilt() {
+function drawTilted(ctx, src, w, h, deg) {
+  const rad = deg * Math.PI / 180;
+  const zoom = edTiltZoom(w, h, rad);
+  ctx.save();
+  ctx.clearRect(0, 0, w, h);
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(rad);
+  ctx.scale(zoom, zoom);
+  ctx.drawImage(src, -w / 2, -h / 2);
+  ctx.restore();
+}
+function applyTiltPreview() {
   const base = ed.tiltBase;
   if (!base || base.width !== edCanvas.width || base.height !== edCanvas.height) return;
   const deg = parseFloat(document.getElementById('ed-tilt-angle').value) || 0;
   document.getElementById('ed-tilt-angle-v').textContent = deg.toFixed(1) + '°';
-  const w = edCanvas.width, h = edCanvas.height;
-  const rad = deg * Math.PI / 180;
-  const zoom = edTiltZoom(w, h, rad);
-  edCtx.save();
-  edCtx.clearRect(0, 0, w, h);
-  edCtx.translate(w / 2, h / 2);
-  edCtx.rotate(rad);
-  edCtx.scale(zoom, zoom);
-  edCtx.drawImage(base, -w / 2, -h / 2);
-  edCtx.restore();
+  if (!ed.tiltProxy) ed.tiltProxy = edMakeProxyCanvas(base);
+  if (ed.tiltProxy) {
+    const pc = document.createElement('canvas');
+    pc.width = ed.tiltProxy.width; pc.height = ed.tiltProxy.height;
+    drawTilted(pc.getContext('2d'), ed.tiltProxy, pc.width, pc.height, deg);
+    edDrawProxy(pc);
+    ed.previewPending = { kind: 'tilt' };
+  } else {
+    drawTilted(edCtx, base, edCanvas.width, edCanvas.height, deg);
+    ed.previewPending = null;
+  }
+  ed.dirty = true;
+}
+function applyTiltFull() {
+  const base = ed.tiltBase;
+  if (!base || base.width !== edCanvas.width || base.height !== edCanvas.height) return;
+  const deg = parseFloat(document.getElementById('ed-tilt-angle').value) || 0;
+  document.getElementById('ed-tilt-angle-v').textContent = deg.toFixed(1) + '°';
+  drawTilted(edCtx, base, edCanvas.width, edCanvas.height, deg);
   ed.dirty = true;
 }
 function setTiltAngle(deg) {
   const el = document.getElementById('ed-tilt-angle');
   el.value = Math.max(-15, Math.min(15, Math.round(deg * 10) / 10));
   ensureTiltBase();
-  queueTiltApply();
+  applyTiltPreview();
+  flushEdPreview();
 }
 document.getElementById('ed-tilt-angle').addEventListener('input', e => {
   ensureTiltBase();
   queueTiltApply();
 });
+document.getElementById('ed-tilt-angle').addEventListener('change', () => flushEdPreview());
 document.getElementById('ed-tilt-minus').onclick = () =>
   setTiltAngle((parseFloat(document.getElementById('ed-tilt-angle').value) || 0) - 0.1);
 document.getElementById('ed-tilt-plus').onclick = () =>
@@ -6619,6 +6693,7 @@ const ED_FILTERS = {
 };
 function edFilterReset() {
   ed.filterBaseData = null;
+  ed.filterProxy = null;
   document.querySelectorAll('#ed-panel-filter [data-filter]').forEach(b =>
     b.classList.toggle('on', b.dataset.filter === 'natural'));
 }
@@ -6632,11 +6707,7 @@ function ensureFilterBase() {
     alert('画像が大きすぎるためフィルターを適用できません');
   }
 }
-function applyEdFilter(name) {
-  ensureFilterBase();
-  const base = ed.filterBaseData;
-  if (!base || base.width !== edCanvas.width || base.height !== edCanvas.height) return;
-  const preset = ED_FILTERS[name] || ED_CUSTOM_FILTERS[name] || {};
+function applyFilterTo(base, preset) {
   const out = new ImageData(new Uint8ClampedArray(base.data), base.width, base.height);
   applyAdjustPixels(out.data, preset, base.width, base.height);
   if (preset.mono || preset.sepia) {
@@ -6650,9 +6721,33 @@ function applyEdFilter(name) {
       }
     }
   }
-  edCtx.putImageData(out, 0, 0);
+  return out;
+}
+function applyEdFilter(name) {
+  ensureFilterBase();
+  const base = ed.filterBaseData;
+  if (!base || base.width !== edCanvas.width || base.height !== edCanvas.height) return;
+  const preset = ED_FILTERS[name] || ED_CUSTOM_FILTERS[name] || {};
+  if (!ed.filterProxy) ed.filterProxy = edMakeProxyFromImageData(base);
+  if (ed.filterProxy) {
+    // まず低解像度で即表示し、元解像度への適用は確定時（flush）に回す
+    const out = applyFilterTo(ed.filterProxy.data, preset);
+    ed.filterProxy.canvas.getContext('2d').putImageData(out, 0, 0);
+    edDrawProxy(ed.filterProxy.canvas);
+    ed.previewPending = { kind: 'filter', name };
+  } else {
+    edCtx.putImageData(applyFilterTo(base, preset), 0, 0);
+    ed.previewPending = null;
+  }
   document.querySelectorAll('#ed-panel-filter [data-filter]').forEach(b =>
     b.classList.toggle('on', b.dataset.filter === name));
+  ed.dirty = true;
+}
+function applyEdFilterFull(name) {
+  const base = ed.filterBaseData;
+  if (!base || base.width !== edCanvas.width || base.height !== edCanvas.height) return;
+  const preset = ED_FILTERS[name] || ED_CUSTOM_FILTERS[name] || {};
+  edCtx.putImageData(applyFilterTo(base, preset), 0, 0);
   ed.dirty = true;
 }
 document.querySelectorAll('#ed-panel-filter [data-filter]').forEach(b => {
@@ -6793,6 +6888,8 @@ document.getElementById('ed-zoom-label').onclick = (e) => {
 // モザイク等の筆操作は1ストローク=1履歴）。
 const ED_HISTORY_MAX = 20;
 function edPushHistory() {
+  // 履歴に残すのはプレビュー表示ではなく元解像度で確定した内容
+  flushEdPreview();
   try {
     ed.history.push(edHistoryURL());
     while (ed.history.length > ED_HISTORY_MAX) ed.history.shift();
@@ -6814,7 +6911,7 @@ function updateUndoButton() {
 function edUndoOnce() {
   const url = ed.history && ed.history.pop();
   updateUndoButton();
-  edAdjustReset();
+  edAdjustReset(true);
   if (!url) return;
   const img = new Image();
   img.onload = () => {
@@ -6932,8 +7029,12 @@ window.addEventListener('resize', updateBrushCursor);
 // スライダーは 0 に戻る。保存時には表示中の内容がそのまま使われる。
 const ED_ADJUST_TOOLS = ['brightness', 'contrast', 'highlight', 'shadow', 'whites', 'blacks',
   'colortemp', 'tint', 'vibrance', 'saturation', 'vignette', 'grain', 'noise'];
-function edAdjustReset() {
+function edAdjustReset(skipFlush) {
+  // 基準を捨てる前に、プレビュー表示中の内容を元解像度で確定させる
+  if (!skipFlush) flushEdPreview();
+  ed.previewPending = null;
   ed.adjustBaseData = null;
+  ed.adjustProxy = null;
   edTiltReset();
   edFilterReset();
   if (!ed.adjust) ed.adjust = {};
@@ -6961,6 +7062,22 @@ function queueAdjustApply() {
   requestAnimationFrame(() => { adjustQueued = false; applyAdjustments(); });
 }
 function applyAdjustments() {
+  const base = ed.adjustBaseData;
+  if (!base || !edCanvas.width || !edCanvas.height) return;
+  if (base.width !== edCanvas.width || base.height !== edCanvas.height) return;
+  if (!ed.adjustProxy) ed.adjustProxy = edMakeProxyFromImageData(base);
+  if (ed.adjustProxy) {
+    const pdata = ed.adjustProxy.data;
+    const out = new ImageData(new Uint8ClampedArray(pdata.data), pdata.width, pdata.height);
+    applyAdjustPixels(out.data, ed.adjust || {}, pdata.width, pdata.height);
+    ed.adjustProxy.canvas.getContext('2d').putImageData(out, 0, 0);
+    edDrawProxy(ed.adjustProxy.canvas);
+    ed.previewPending = { kind: 'adjust' };
+  } else {
+    applyAdjustmentsFull();
+  }
+}
+function applyAdjustmentsFull() {
   const base = ed.adjustBaseData;
   if (!base || !edCanvas.width || !edCanvas.height) return;
   if (base.width !== edCanvas.width || base.height !== edCanvas.height) return;
@@ -7121,6 +7238,8 @@ document.querySelectorAll('#editor input[type="range"][data-adjust]').forEach(el
     ensureAdjustBase();
     if (ed.adjustBaseData) { ed.dirty = true; queueAdjustApply(); }
   });
+  // スライダーを離したら元解像度で確定させる
+  el.addEventListener('change', () => flushEdPreview());
 });
 // 調整パネルのリセット。全項目を 0 に戻して基準スナップショットから
 // かけ直す（基準と履歴は保持するので、続けて調整し直せる）。
@@ -7132,7 +7251,7 @@ document.getElementById('ed-adjust-reset').onclick = () => {
     const v = document.getElementById(el.id + '-v');
     if (v) v.textContent = '0';
   });
-  if (ed.adjustBaseData) queueAdjustApply();
+  if (ed.adjustBaseData) { applyAdjustments(); flushEdPreview(); }
 };
 
 // ---------------- brush cursor ----------------
@@ -7732,6 +7851,7 @@ function edSaveFormat() {
   return { mime: 'image/jpeg', ext: '.jpg' };
 }
 function edEncode() {
+  flushEdPreview();
   // 希望形式→PNG→JPEG の順に試す（ブラウザが WebP 書き出し不可の場合等に備える）。
   // 実際に出力できた形式を { blob, mime, ext } で返す。
   const want = edSaveFormat().mime;
@@ -7846,6 +7966,7 @@ function edBlurHide() {
 document.getElementById('blur-back').onclick = () => edBlurHide();
 
 async function edBlurOpen(svc) {
+  flushEdPreview();
   const meta = ED_BLUR_SERVICES[svc];
   let j = null;
   try {
