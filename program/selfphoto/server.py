@@ -4125,6 +4125,14 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
 }
 #up-manager .upm-foot button:hover { background: #33363c; }
 #up-manager .upm-foot button:disabled { opacity: .4; cursor: default; }
+#camera-btn {
+  position: fixed; top: 14px; right: 16px; z-index: 40;
+  display: flex; align-items: center; gap: 6px;
+  background: var(--accent); color: #fff; border: 0; border-radius: 999px;
+  padding: 10px 16px; font-size: 14px; cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0,0,0,.45);
+}
+#camera-btn:hover { filter: brightness(1.1); }
 @media (max-width: 760px) {
   #sidebar { width: 60px; padding: 14px 6px; }
   #sidebar .logo span.txt, #sidebar nav button span.lbl, #sidebar nav .nav-count, #sidebar .foot { display: none; }
@@ -4195,6 +4203,8 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
 <div id="now-viewing"></div>
 <div id="drag-select"></div>
 <input type="file" id="file-input" multiple accept="image/*,video/*" style="display:none">
+<button id="camera-btn" title="カメラで撮影して追加"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="14" r="3.5"/></svg><span>撮影</span></button>
+<input type="file" id="camera-input" accept="image/*" capture="environment" style="display:none">
 <div id="dropzone"><div class="dz-inner">ドロップでアップロード</div></div>
 <div id="up-bar"><div id="up-label"></div><div id="up-track"><div id="up-fill"></div></div></div>
 <div id="up-manager">
@@ -7749,6 +7759,24 @@ const dropzone = document.getElementById('dropzone');
 // 旧 #up-bar は残置（互換用）。表示は Immich 風の #up-manager が担う。
 // ファイル選択はサイドバーの「アップロード」ボタン（nav-upload）が開く。
 fileInput.addEventListener('change', () => { uploadFiles([...fileInput.files]); fileInput.value = ''; });
+
+// 右上のカメラボタン。iPhone では capture 属性でカメラが直接開き、
+// 撮った写真がそのままアップロードされてライブラリに入る。
+// PC では通常のファイル選択になる。
+const cameraInput = document.getElementById('camera-input');
+document.getElementById('camera-btn').onclick = () => cameraInput.click();
+cameraInput.addEventListener('change', () => {
+  const files = [...cameraInput.files].map(f => {
+    // iPhone の撮影ファイル名は image.jpg 等で重なりやすいので日時名に変える
+    const d = new Date(f.lastModified || Date.now());
+    const p = n => String(n).padStart(2, '0');
+    const ext = (f.name.match(/\.[^.]+$/) || ['.jpg'])[0].toLowerCase();
+    const name = `IMG_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${ext}`;
+    return new File([f], name, { type: f.type, lastModified: f.lastModified });
+  });
+  if (files.length) uploadFiles(files);
+  cameraInput.value = '';
+});
 
 let dragDepth = 0;
 window.addEventListener('dragenter', e => {
