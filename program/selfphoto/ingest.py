@@ -20,6 +20,16 @@ from pathlib import Path
 from . import common, exif
 
 
+def rel_to_photo_dir(path: Path) -> str:
+    """PHOTO_DIR からの相対パス（posix）。
+
+    PHOTO_DIR がシンボリックリンク配下にある場合、解決済みパス
+    （safe_join 経由など）との relative_to が ValueError になるため、
+    両方を解決してから相対化する。
+    """
+    return path.resolve().relative_to(common.PHOTO_DIR.resolve()).as_posix()
+
+
 def file_hash_of(path: Path) -> str:
     h = hashlib.blake2b(digest_size=16)
     with path.open("rb") as f:
@@ -53,7 +63,7 @@ def register_file(path: Path, conn=None, file_hash: str | None = None,
                   fallback_ts: float | None = None) -> bool:
     """1 ファイルを DB に登録する。新規なら True。"""
     conn = conn or common.get_db()
-    rel = path.relative_to(common.PHOTO_DIR).as_posix()
+    rel = rel_to_photo_dir(path)
     if conn.execute("SELECT 1 FROM photos WHERE path=?", (rel,)).fetchone():
         return False
     st = path.stat()
@@ -117,7 +127,7 @@ def scan_data_dir(max_workers: int = 8, progress=None) -> dict:
 
     def _rel_of(p: Path) -> str | None:
         try:
-            return p.relative_to(common.PHOTO_DIR).as_posix()
+            return rel_to_photo_dir(p)
         except ValueError:
             return None
 
@@ -179,7 +189,7 @@ def scan_data_dir(max_workers: int = 8, progress=None) -> dict:
             except Exception:
                 pass
     # 消えたファイルを DB からも削除
-    on_disk = {p.relative_to(common.PHOTO_DIR).as_posix() for p in files}
+    on_disk = {rel_to_photo_dir(p) for p in files}
     gone = known - on_disk
     for rel in gone:
         conn.execute("DELETE FROM photos WHERE path=?", (rel,))
@@ -472,7 +482,7 @@ def finalize_upload(path: Path, fallback_ts: float | None = None) -> int | None:
     if register_file(path, conn, fallback_ts=fallback_ts):
         conn.commit()
     row = conn.execute("SELECT id FROM photos WHERE path=?",
-                       (path.relative_to(common.PHOTO_DIR).as_posix(),)).fetchone()
+                       (rel_to_photo_dir(path),)).fetchone()
     if row is None:
         return None
     thumb_row = conn.execute("SELECT * FROM photos WHERE id=?", (row["id"],)).fetchone()

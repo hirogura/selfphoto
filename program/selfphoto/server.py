@@ -1298,7 +1298,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     dest, duplicate = ingest.save_upload(filename, payload, fallback_ts=fallback_ts)
                     pid = ingest.finalize_upload(dest, fallback_ts=fallback_ts)
-                    results.append({"name": filename, "path": dest.relative_to(C.PHOTO_DIR).as_posix(), "id": pid, "duplicate": bool(duplicate)})
+                    results.append({"name": filename, "path": dest.resolve().relative_to(C.PHOTO_DIR.resolve()).as_posix(), "id": pid, "duplicate": bool(duplicate)})
                 except Exception as e:  # noqa: BLE001
                     errors.append({"name": filename, "error": str(e)})
                 finally:
@@ -2434,8 +2434,11 @@ class Handler(BaseHTTPRequestHandler):
                 backup.mark_dirty()
             except Exception:
                 pass
+            # dest は safe_join で解決済み（シンボリックリンク先）のパスなので、
+            # PHOTO_DIR 側も解決してから相対化する（解決しないと ValueError）。
             self.send_json({"ok": True, "id": pid,
-                            "path": dest.relative_to(common.PHOTO_DIR).as_posix(),
+                            "path": dest.resolve().relative_to(
+                                common.PHOTO_DIR.resolve()).as_posix(),
                             "filename": dest.name})
         except Exception as e:  # noqa: BLE001
             self.send_json({"error": str(e)}, 500)
