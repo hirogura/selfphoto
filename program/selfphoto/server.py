@@ -95,8 +95,9 @@ def save_shrink_config(cfg: dict) -> None:
 # ------------------------------------------------------------------
 CUSTOM_FILTERS_FILE = common.DATA_DIR / "custom_filters.json"
 CUSTOM_FILTER_KEYS = ("brightness", "contrast", "highlight", "shadow", "whites",
-                      "blacks", "colortemp", "tint", "colorcast", "vibrance",
-                      "saturation", "vignette", "grain", "noise")
+                      "blacks", "clarity", "dehaze", "colortemp", "tint",
+                      "colorcast", "vibrance", "saturation", "vignette",
+                      "grain", "noise", "sharpness")
 
 
 def load_custom_filters() -> list:
@@ -4307,6 +4308,8 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>シャドウ</span><span id="ed-adj-shadow-v">0</span></div><input type="range" id="ed-adj-shadow" data-adjust="shadow" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>白レベル</span><span id="ed-adj-whites-v">0</span></div><input type="range" id="ed-adj-whites" data-adjust="whites" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>黒レベル</span><span id="ed-adj-blacks-v">0</span></div><input type="range" id="ed-adj-blacks" data-adjust="blacks" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>明瞭度</span><span id="ed-adj-clarity-v">0</span></div><input type="range" id="ed-adj-clarity" data-adjust="clarity" min="-100" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>かすみの除去</span><span id="ed-adj-dehaze-v">0</span></div><input type="range" id="ed-adj-dehaze" data-adjust="dehaze" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色温度</span><span id="ed-adj-colortemp-v">0</span></div><input type="range" id="ed-adj-colortemp" data-adjust="colortemp" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色合い</span><span id="ed-adj-tint-v">0</span></div><input type="range" id="ed-adj-tint" data-adjust="tint" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>色かぶり補正</span><span id="ed-adj-colorcast-v">0</span></div><input type="range" id="ed-adj-colorcast" data-adjust="colorcast" min="-100" max="100" step="1" value="0"></div>
@@ -4315,6 +4318,7 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>周辺減光</span><span id="ed-adj-vignette-v">0</span></div><input type="range" id="ed-adj-vignette" data-adjust="vignette" min="-100" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>グレイン</span><span id="ed-adj-grain-v">0</span></div><input type="range" id="ed-adj-grain" data-adjust="grain" min="0" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>ノイズ除去</span><span id="ed-adj-noise-v">0</span></div><input type="range" id="ed-adj-noise" data-adjust="noise" min="0" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>シャープネス</span><span id="ed-adj-sharpness-v">0</span></div><input type="range" id="ed-adj-sharpness" data-adjust="sharpness" min="0" max="100" step="1" value="0"></div>
         <div class="ed-row"><button id="ed-adjust-reset">リセット</button><button id="ed-adjust-register">登録</button></div>
       </div>
       <button data-tool="rect">赤枠挿入</button>
@@ -7029,7 +7033,8 @@ window.addEventListener('resize', updateBrushCursor);
 // 回転・切抜き・リサイズ・筆操作・1つ戻す・ツール切替で基準は破棄され、
 // スライダーは 0 に戻る。保存時には表示中の内容がそのまま使われる。
 const ED_ADJUST_TOOLS = ['brightness', 'contrast', 'highlight', 'shadow', 'whites', 'blacks',
-  'colortemp', 'tint', 'colorcast', 'vibrance', 'saturation', 'vignette', 'grain', 'noise'];
+  'clarity', 'dehaze', 'colortemp', 'tint', 'colorcast', 'vibrance', 'saturation',
+  'vignette', 'grain', 'noise', 'sharpness'];
 function edAdjustReset(skipFlush) {
   // 基準を捨てる前に、プレビュー表示中の内容を元解像度で確定させる
   if (!skipFlush) flushEdPreview();
@@ -7181,8 +7186,14 @@ function applyAdjustPixels(d, a, w, h) {
     }
     d[i] = r; d[i + 1] = g; d[i + 2] = b;
   }
+  const dh = Math.max(-100, Math.min(100, a.dehaze || 0));
+  if (dh !== 0 && w > 2 && h > 2) edDehaze(d, w, h, dh);
+  const cl = Math.max(-100, Math.min(100, a.clarity || 0));
+  if (cl !== 0 && w > 2 && h > 2) edClarity(d, w, h, cl);
   const nr = Math.max(0, Math.min(100, a.noise || 0));
   if (nr > 0 && w > 2 && h > 2) edNoiseReduce(d, w, h, nr);
+  const sp = Math.max(0, Math.min(100, a.sharpness || 0));
+  if (sp > 0 && w > 2 && h > 2) edSharpness(d, w, h, sp);
   const vg = ((a.vignette || 0)) / 100;
   const gr = Math.max(0, Math.min(100, a.grain || 0));
   if ((vg !== 0 || gr > 0) && w > 1 && h > 1) {
@@ -7208,6 +7219,103 @@ function applyAdjustPixels(d, a, w, h) {
           d[i] += amt; d[i + 1] += amt; d[i + 2] += amt;
         }
       }
+    }
+  }
+}
+// 分離型ボックスブラー（スライディングウィンドウで半径によらず高速）。
+// src は RGBA 配列、戻り値は RGB のみ詰めた Float32Array。
+function edBoxBlurRGB(src, w, h, radius) {
+  const tmp = new Float32Array(w * h * 3);
+  const out = new Float32Array(w * h * 3);
+  const win = radius * 2 + 1;
+  for (let y = 0; y < h; y++) {
+    let sr = 0, sg = 0, sb = 0;
+    for (let k = -radius; k <= radius; k++) {
+      const x = Math.max(0, Math.min(w - 1, k));
+      const i = (y * w + x) * 4;
+      sr += src[i]; sg += src[i + 1]; sb += src[i + 2];
+    }
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 3;
+      tmp[o] = sr / win; tmp[o + 1] = sg / win; tmp[o + 2] = sb / win;
+      const xa = Math.max(0, Math.min(w - 1, x - radius));
+      const xb = Math.max(0, Math.min(w - 1, x + radius + 1));
+      const ia = (y * w + xa) * 4, ib = (y * w + xb) * 4;
+      sr += src[ib] - src[ia]; sg += src[ib + 1] - src[ia + 1]; sb += src[ib + 2] - src[ia + 2];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let sr = 0, sg = 0, sb = 0;
+    for (let k = -radius; k <= radius; k++) {
+      const y = Math.max(0, Math.min(h - 1, k));
+      const i = (y * w + x) * 3;
+      sr += tmp[i]; sg += tmp[i + 1]; sb += tmp[i + 2];
+    }
+    for (let y = 0; y < h; y++) {
+      const o = (y * w + x) * 3;
+      out[o] = sr / win; out[o + 1] = sg / win; out[o + 2] = sb / win;
+      const ya = Math.max(0, Math.min(h - 1, y - radius));
+      const yb = Math.max(0, Math.min(h - 1, y + radius + 1));
+      const ia = (ya * w + x) * 3, ib = (yb * w + x) * 3;
+      sr += tmp[ib] - tmp[ia]; sg += tmp[ib + 1] - tmp[ia + 1]; sb += tmp[ib + 2] - tmp[ia + 2];
+    }
+  }
+  return out;
+}
+// 明瞭度: 大きめ半径のアンシャープマスクを中間調中心に効かせる。
+// 半径は画像サイズ比例なので、プレビューと元解像度で見え方が揃う。
+function edClarity(d, w, h, clarity) {
+  const radius = Math.max(2, Math.min(40, Math.round(Math.min(w, h) * 0.01)));
+  const blur = edBoxBlurRGB(d, w, h, radius);
+  const amt = (clarity / 100) * 1.2;
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+    const weight = Math.max(0, 1 - Math.abs(lum - 0.5) * 2);
+    const f = amt * weight;
+    const o = p * 3;
+    d[i] += (d[i] - blur[o]) * f;
+    d[i + 1] += (d[i + 1] - blur[o + 1]) * f;
+    d[i + 2] += (d[i + 2] - blur[o + 2]) * f;
+  }
+}
+// かすみの除去: ダークチャネル（RGB最小値）のぼかしから霧の濃さを見積もり、
+// 大気光ぶんを差し引く簡易版。左に動かすと逆にかすみを足す。
+function edDehaze(d, w, h, dehaze) {
+  const A = 240;
+  if (dehaze < 0) {
+    const k = (-dehaze / 100) * 0.45;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] += (A - d[i]) * k;
+      d[i + 1] += (A - d[i + 1]) * k;
+      d[i + 2] += (A + 8 - d[i + 2]) * k;
+    }
+    return;
+  }
+  const dark = new Uint8ClampedArray(w * h * 4);
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    const m = Math.min(d[i], d[i + 1], d[i + 2]);
+    dark[i] = dark[i + 1] = dark[i + 2] = m;
+  }
+  const radius = Math.max(2, Math.min(60, Math.round(Math.min(w, h) * 0.02)));
+  const blur = edBoxBlurRGB(dark, w, h, radius);
+  const k = (dehaze / 100) * 0.85;
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    const t = Math.max(0.35, 1 - k * (blur[p * 3] / A));
+    d[i] = (d[i] - A) / t + A;
+    d[i + 1] = (d[i + 1] - A) / t + A;
+    d[i + 2] = (d[i + 2] - A) / t + A;
+  }
+}
+// シャープネス: 半径1のアンシャープマスク。小さな差分はノイズ増幅を避けて弱める。
+function edSharpness(d, w, h, sharpness) {
+  const blur = edBoxBlurRGB(d, w, h, 1);
+  const amt = (sharpness / 100) * 1.5;
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    const o = p * 3;
+    for (let c = 0; c < 3; c++) {
+      const diff = d[i + c] - blur[o + c];
+      const gate = Math.min(1, Math.abs(diff) / 8);
+      d[i + c] += diff * amt * gate;
     }
   }
 }
