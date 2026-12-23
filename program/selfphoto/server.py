@@ -6715,21 +6715,38 @@ function ensureFilterBase() {
     alert('画像が大きすぎるためフィルターを適用できません');
   }
 }
+function applyMonoSepia(out, preset) {
+  if (!preset || (!preset.mono && !preset.sepia)) return;
+  const d = out.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const y = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    if (preset.sepia) {
+      d[i] = y * 1.07; d[i + 1] = y * 0.91; d[i + 2] = y * 0.71;
+    } else {
+      d[i] = d[i + 1] = d[i + 2] = y;
+    }
+  }
+}
 function applyFilterTo(base, preset) {
   const out = new ImageData(new Uint8ClampedArray(base.data), base.width, base.height);
   applyAdjustPixels(out.data, preset, base.width, base.height);
-  if (preset.mono || preset.sepia) {
-    const d = out.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const y = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      if (preset.sepia) {
-        d[i] = y * 1.07; d[i + 1] = y * 0.91; d[i + 2] = y * 0.71;
-      } else {
-        d[i] = d[i + 1] = d[i + 2] = y;
-      }
-    }
-  }
+  applyMonoSepia(out, preset);
   return out;
+}
+// フィルター選択時は調整スライダーもその値の位置に合わせる。
+// 基準スナップショットはフィルターと調整で共有するので、そのまま
+// スライダーを動かして微調整しても重ね掛けにならない。
+function syncAdjustSliders(values) {
+  if (!ed.adjust) ed.adjust = {};
+  for (const k of ED_ADJUST_TOOLS) {
+    ed.adjust[k] = Math.round(values[k] || 0);
+  }
+  document.querySelectorAll('#editor input[type="range"][data-adjust]').forEach(el => {
+    const v = ed.adjust[el.dataset.adjust] || 0;
+    el.value = v;
+    const lbl = document.getElementById(el.id + '-v');
+    if (lbl) lbl.textContent = String(parseInt(el.value, 10) || 0);
+  });
 }
 function applyEdFilter(name) {
   ensureFilterBase();
@@ -6749,6 +6766,11 @@ function applyEdFilter(name) {
   }
   document.querySelectorAll('#ed-panel-filter [data-filter]').forEach(b =>
     b.classList.toggle('on', b.dataset.filter === name));
+  // 調整スライダーをフィルターの値に合わせ、基準を共有して微調整できるようにする
+  ed.activeFilterName = name;
+  ed.adjustBaseData = base;
+  ed.adjustProxy = ed.filterProxy;
+  syncAdjustSliders(preset);
   ed.dirty = true;
 }
 function applyEdFilterFull(name) {
@@ -7042,6 +7064,7 @@ function edAdjustReset(skipFlush) {
   // 基準を捨てる前に、プレビュー表示中の内容を元解像度で確定させる
   if (!skipFlush) flushEdPreview();
   ed.previewPending = null;
+  ed.activeFilterName = null;
   ed.adjustBaseData = null;
   ed.adjustProxy = null;
   edTiltReset();
@@ -7079,6 +7102,7 @@ function applyAdjustments() {
     const pdata = ed.adjustProxy.data;
     const out = new ImageData(new Uint8ClampedArray(pdata.data), pdata.width, pdata.height);
     applyAdjustPixels(out.data, ed.adjust || {}, pdata.width, pdata.height);
+    applyMonoSepia(out, ED_FILTERS[ed.activeFilterName]);
     ed.adjustProxy.canvas.getContext('2d').putImageData(out, 0, 0);
     edDrawProxy(ed.adjustProxy.canvas);
     ed.previewPending = { kind: 'adjust' };
@@ -7092,6 +7116,7 @@ function applyAdjustmentsFull() {
   if (base.width !== edCanvas.width || base.height !== edCanvas.height) return;
   const out = new ImageData(new Uint8ClampedArray(base.data), base.width, base.height);
   applyAdjustPixels(out.data, ed.adjust || {}, base.width, base.height);
+  applyMonoSepia(out, ED_FILTERS[ed.activeFilterName]);
   edCtx.putImageData(out, 0, 0);
 }
 // 明るさはガンマ補正としてトーンカーブに畳み込む（右=ガンマ小=明るく）。
@@ -7397,6 +7422,10 @@ document.querySelectorAll('#editor input[type="range"][data-adjust]').forEach(el
 // かけ直す（基準と履歴は保持するので、続けて調整し直せる）。
 document.getElementById('ed-adjust-reset').onclick = () => {
   if (!ed.adjust) ed.adjust = {};
+  // フィルター由来のモノクロ／セピアも含めて素の状態に戻す
+  ed.activeFilterName = null;
+  document.querySelectorAll('#ed-panel-filter [data-filter]').forEach(b =>
+    b.classList.toggle('on', b.dataset.filter === 'natural'));
   for (const k of ED_ADJUST_TOOLS) ed.adjust[k] = 0;
   document.querySelectorAll('#editor input[type="range"][data-adjust]').forEach(el => {
     el.value = 0;
