@@ -1074,7 +1074,7 @@ def stream_multipart(reader: "_BodyReader", boundary: bytes):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "selfphoto/2.9.1"
+    server_version = "selfphoto/3.0.1"
 
     # ------------------------------------------------------------------
     def log_message(self, fmt, *args):  # 静かにする
@@ -1166,6 +1166,16 @@ class Handler(BaseHTTPRequestHandler):
                 pass
 
     def do_POST(self) -> None:
+        # CSRF対策: ブラウザ経由のクロスサイトPOSTを拒否する。
+        # Origin/Sec-Fetch-Site はブラウザが付けるため外部サイトからは偽装できない。
+        # ヘッダが無い非ブラウザ（同期のサーバ間通信・curl等）は従来通り許可する。
+        origin = self.headers.get("Origin", "")
+        if origin and urlparse(origin).netloc != self.headers.get("Host", ""):
+            self.send_json({"error": "クロスサイトからの操作は許可されていません"}, 403)
+            return
+        if self.headers.get("Sec-Fetch-Site", "") == "cross-site":
+            self.send_json({"error": "クロスサイトからの操作は許可されていません"}, 403)
+            return
         try:
             parsed = urlparse(self.path)
             path = unquote(parsed.path)
