@@ -1074,7 +1074,7 @@ def stream_multipart(reader: "_BodyReader", boundary: bytes):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "selfphoto/3.0.1"
+    server_version = "selfphoto/3.0.2"
 
     # ------------------------------------------------------------------
     def log_message(self, fmt, *args):  # 静かにする
@@ -1653,7 +1653,7 @@ class Handler(BaseHTTPRequestHandler):
         if month and re.match(r"^\d{6}$", month):
             sql += " WHERE month=?"
             params.append(month)
-        sql += " ORDER BY captured_at DESC, id DESC LIMIT ? OFFSET ?"
+        sql += " ORDER BY captured_local DESC, id DESC LIMIT ? OFFSET ?"
         params += [limit, offset]
         rows = conn.execute(sql, params).fetchall()
         photos = []
@@ -1705,7 +1705,7 @@ class Handler(BaseHTTPRequestHandler):
             "SELECT id, path, filename, captured_at, captured_local, is_video,"
             " width, height, camera, size, mtime, thumb_done FROM photos"
             " WHERE filename LIKE ? OR camera LIKE ? OR path LIKE ?"
-            " ORDER BY captured_at DESC, id DESC LIMIT ? OFFSET ?",
+            " ORDER BY captured_local DESC, id DESC LIMIT ? OFFSET ?",
             (like, like, like, limit, offset),
         ).fetchall()
         photos = []
