@@ -7349,8 +7349,8 @@ function edSharpness(d, w, h, sharpness) {
     }
   }
 }
-// ソフトネス: レンズぼかし風（edLensBlur）のソフトフォーカス。
-// 明部が丸く滲んでふんわり光る感じになる。
+// ソフトネス: レンズぼかし風（edLensBlur）で全体をぼやけさせる。
+// フィルムカメラ風にシャープネスを和らげる用途を想定（滲みはなし）。
 // 半径は画像サイズ比例なので、プレビューと元解像度で見え方が揃う。
 // RGB 詰め配列（Float32Array）用の分離型ボックスブラー
 function edBoxBlurPacked(src, w, h, radius) {
@@ -7391,41 +7391,24 @@ function edBoxBlurPacked(src, w, h, radius) {
   }
   return out;
 }
-// レンズぼかし風: ボックスブラーを3回重ねて円形に近い滑らかなぼけにし、
-// 明部だけを抜き出して広げた光（ブルーム）を足す。点光源が丸く滲む。
+// レンズぼかし風: ボックスブラーを3回重ねて円形に近い滑らかなぼけにする。
+// 明部を滲ませるブルームやスクリーン合成はしない（全体がぼやける形）。
 function edLensBlur(d, w, h, radius) {
   const r = Math.max(1, Math.round(radius * 0.7));
   let blur = edBoxBlurRGB(d, w, h, r);
   blur = edBoxBlurPacked(blur, w, h, r);
   blur = edBoxBlurPacked(blur, w, h, r);
-  const bright = new Uint8ClampedArray(w * h * 4);
-  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
-    const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    if (lum > 190) {
-      const t = (lum - 190) / 65;
-      const f = t * t;
-      bright[i] = d[i] * f; bright[i + 1] = d[i + 1] * f; bright[i + 2] = d[i + 2] * f;
-    }
-  }
-  const br = Math.max(1, Math.round(radius * 1.1));
-  let bloom = edBoxBlurRGB(bright, w, h, br);
-  bloom = edBoxBlurPacked(bloom, w, h, br);
-  bloom = edBoxBlurPacked(bloom, w, h, br);
-  return { blur, bloom };
+  return blur;
 }
 function edSoftness(d, w, h, softness) {
   const radius = Math.max(2, Math.min(24, Math.round(Math.min(w, h) * 0.008)));
-  const { blur, bloom } = edLensBlur(d, w, h, radius);
-  const k = (softness / 100) * 0.65;
+  const blur = edLensBlur(d, w, h, radius);
+  const k = (softness / 100) * 0.85;
   for (let p = 0, i = 0; p < w * h; p++, i += 4) {
     const o = p * 3;
-    for (let c = 0; c < 3; c++) {
-      const base = d[i + c];
-      const screened = 255 - (255 - base) * (255 - blur[o + c]) / 255;
-      // ぼかしそのものとスクリーン合成を混ぜ、明るくなりすぎないようにする
-      const target = blur[o + c] * 0.6 + screened * 0.4;
-      d[i + c] = base + (target - base) * k + bloom[o + c] * k * 0.45;
-    }
+    d[i] += (blur[o] - d[i]) * k;
+    d[i + 1] += (blur[o + 1] - d[i + 1]) * k;
+    d[i + 2] += (blur[o + 2] - d[i + 2]) * k;
   }
 }
 // ノイズ除去: 分離型ボックスブラーを作り、エッジ部では弱く混ぜる
