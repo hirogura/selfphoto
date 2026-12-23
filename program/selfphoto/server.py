@@ -97,7 +97,7 @@ CUSTOM_FILTERS_FILE = common.DATA_DIR / "custom_filters.json"
 CUSTOM_FILTER_KEYS = ("brightness", "contrast", "highlight", "shadow", "whites",
                       "blacks", "clarity", "dehaze", "colortemp", "tint",
                       "colorcast", "vibrance", "saturation", "vignette",
-                      "grain", "noise", "sharpness")
+                      "grain", "noise", "sharpness", "softness")
 
 
 def load_custom_filters() -> list:
@@ -4321,6 +4321,7 @@ body.selecting .month-head .sel-box, body.selecting .day-head .sel-box { display
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>グレイン</span><span id="ed-adj-grain-v">0</span></div><input type="range" id="ed-adj-grain" data-adjust="grain" min="0" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>ノイズ除去</span><span id="ed-adj-noise-v">0</span></div><input type="range" id="ed-adj-noise" data-adjust="noise" min="0" max="100" step="1" value="0"></div>
         <div class="ed-adjust-item"><div class="ed-adjust-head"><span>シャープネス</span><span id="ed-adj-sharpness-v">0</span></div><input type="range" id="ed-adj-sharpness" data-adjust="sharpness" min="0" max="100" step="1" value="0"></div>
+        <div class="ed-adjust-item"><div class="ed-adjust-head"><span>ソフトネス</span><span id="ed-adj-softness-v">0</span></div><input type="range" id="ed-adj-softness" data-adjust="softness" min="0" max="100" step="1" value="0"></div>
         <div class="ed-row"><button id="ed-adjust-reset">リセット</button><button id="ed-adjust-register">登録</button></div>
       </div>
       <button data-tool="rect">赤枠挿入</button>
@@ -7036,7 +7037,7 @@ window.addEventListener('resize', updateBrushCursor);
 // スライダーは 0 に戻る。保存時には表示中の内容がそのまま使われる。
 const ED_ADJUST_TOOLS = ['brightness', 'contrast', 'highlight', 'shadow', 'whites', 'blacks',
   'clarity', 'dehaze', 'colortemp', 'tint', 'colorcast', 'vibrance', 'saturation',
-  'vignette', 'grain', 'noise', 'sharpness'];
+  'vignette', 'grain', 'noise', 'sharpness', 'softness'];
 function edAdjustReset(skipFlush) {
   // 基準を捨てる前に、プレビュー表示中の内容を元解像度で確定させる
   if (!skipFlush) flushEdPreview();
@@ -7196,6 +7197,8 @@ function applyAdjustPixels(d, a, w, h) {
   if (nr > 0 && w > 2 && h > 2) edNoiseReduce(d, w, h, nr);
   const sp = Math.max(0, Math.min(100, a.sharpness || 0));
   if (sp > 0 && w > 2 && h > 2) edSharpness(d, w, h, sp);
+  const sf = Math.max(0, Math.min(100, a.softness || 0));
+  if (sf > 0 && w > 2 && h > 2) edSoftness(d, w, h, sf);
   const vg = ((a.vignette || 0)) / 100;
   const gr = Math.max(0, Math.min(100, a.grain || 0));
   if ((vg !== 0 || gr > 0) && w > 1 && h > 1) {
@@ -7318,6 +7321,24 @@ function edSharpness(d, w, h, sharpness) {
       const diff = d[i + c] - blur[o + c];
       const gate = Math.min(1, Math.abs(diff) / 8);
       d[i + c] += diff * amt * gate;
+    }
+  }
+}
+// ソフトネス: ぼかした画像をスクリーン合成気味に重ねるソフトフォーカス。
+// 明部がふんわり光る感じになり、平坦な部分はほぼ変わらない。
+// 半径は画像サイズ比例なので、プレビューと元解像度で見え方が揃う。
+function edSoftness(d, w, h, softness) {
+  const radius = Math.max(2, Math.min(24, Math.round(Math.min(w, h) * 0.008)));
+  const blur = edBoxBlurRGB(d, w, h, radius);
+  const k = (softness / 100) * 0.65;
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    const o = p * 3;
+    for (let c = 0; c < 3; c++) {
+      const base = d[i + c];
+      const screened = 255 - (255 - base) * (255 - blur[o + c]) / 255;
+      // ぼかしそのものとスクリーン合成を混ぜ、明るくなりすぎないようにする
+      const target = blur[o + c] * 0.6 + screened * 0.4;
+      d[i + c] = base + (target - base) * k;
     }
   }
 }
