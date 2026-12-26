@@ -20,7 +20,8 @@ NoNewPrivileges=true
 ProtectSystem=strict
 # バックアップ先として使う想定の場所（USB マウント等）を書き込み許可する
 # /opt/lxd-data はデータルート全体（selfphoto-data の兄弟に photo-back 等を作る想定）
-ReadWritePaths=/opt/lxd-data /mnt /media /run/media
+# /run/media はコンテナ等に無い場合があるため - 付き（無ければ無視）にする
+ReadWritePaths=/opt/lxd-data /mnt /media -/run/media
 PrivateTmp=true
 
 [Install]
