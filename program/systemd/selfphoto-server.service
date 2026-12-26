@@ -13,8 +13,8 @@ RestartSec=3
 MemoryMax=1G
 
 # 待ち受けは 127.0.0.1 のみ（tailscale serve 経由で公開）
-Environment=SELFPHPHOTO_HOST=127.0.0.1
-Environment=SELFPHPHOTO_PORT=3360
+Environment=SELFPHOTO_HOST=127.0.0.1
+Environment=SELFPHOTO_PORT=3360
 
 NoNewPrivileges=true
 ProtectSystem=strict

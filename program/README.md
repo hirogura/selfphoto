@@ -95,12 +95,12 @@ tailscale serve --bg --https=3360,http://127.0.0.1:3360
 
 | 変数 | 既定値 | 説明 |
 |---|---|---|
-| `SELFPHPHOTO_DATA_DIR` | `/opt/lxd-data/selfphoto-data` | DB・サムネイル等のデータの置き場所 |
-| `SELFPHPHOTO_PHOTO_DIR` | `/opt/lxd-data/selfphoto-data/photo` | 写真の保存先（バックアップ対象） |
-| `SELFPHPHOTO_THUMB_DIR` | `/opt/lxd-data/selfphoto-data/thumbnail` | サムネイル保存先 |
-| `SELFPHPHOTO_DB` | `/opt/lxd-data/selfphoto-data/selfphoto.db` | SQLite DB |
-| `SELFPHPHOTO_HOST` | `127.0.0.1` | 待ち受けアドレス |
-| `SELFPHPHOTO_PORT` | `3360` | ポート |
+| `SELFPHOTO_DATA_DIR` | `/opt/lxd-data/selfphoto-data` | DB・サムネイル等のデータの置き場所 |
+| `SELFPHOTO_PHOTO_DIR` | `/opt/lxd-data/selfphoto-data/photo` | 写真の保存先（バックアップ対象） |
+| `SELFPHOTO_THUMB_DIR` | `/opt/lxd-data/selfphoto-data/thumbnail` | サムネイル保存先 |
+| `SELFPHOTO_DB` | `/opt/lxd-data/selfphoto-data/selfphoto.db` | SQLite DB |
+| `SELFPHOTO_HOST` | `127.0.0.1` | 待ち受けアドレス |
+| `SELFPHOTO_PORT` | `3360` | ポート |
 
 ## API
 

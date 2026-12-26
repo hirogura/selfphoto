@@ -83,12 +83,12 @@ sudo ./install.sh
 5. `/opt/lxd-data/selfphoto-data`（DB・写真・サムネイル・編集画像）を作成（既存データは保持）
 6. systemd ユニット登録 + サーバ・タイマーを有効化して起動
 7. tailscale 接続済みなら `tailscale serve --bg --https=3360` で自動公開
-   （`SELFPHPHOTO_SKIP_TAILSCALE_SERVE=1` で無効化可）
+   （`SELFPHOTO_SKIP_TAILSCALE_SERVE=1` で無効化可）
 
 配置先を変えたい場合:
 
 ```bash
-sudo SELFPHPHOTO_HOME=/srv/selfphoto -E ./install.sh
+sudo SELFPHOTO_HOME=/srv/selfphoto -E ./install.sh
 ```
 
 systemd の無い環境では、ユニット登録をスキップして手動起動の手順を表示する。
@@ -112,7 +112,7 @@ tailscale serve --bg --https=3360 http://127.0.0.1:3360
 公開せずにインストールする場合:
 
 ```bash
-sudo SELFPHPHOTO_SKIP_TAILSCALE_SERVE=1 -E ./install.sh
+sudo SELFPHOTO_SKIP_TAILSCALE_SERVE=1 -E ./install.sh
 ```
 
 Tailnet 内の `https://<tailnetアドレス>:3360/` でアクセスできる。
@@ -356,16 +356,16 @@ selfphoto と写真ライブラリを同期できます（予備機用途。同�
 
 | 変数 | 既定値 | 説明 |
 |---|---|---|
-| `SELFPHPHOTO_PROGRAM_DIR` | `/opt/selfphoto/program` | プログラム配置先 |
-| `SELFPHPHOTO_DATA_DIR` | `/opt/lxd-data/selfphoto-data` | DB・サムネイル等のデータの置き場所 |
-| `SELFPHPHOTO_PHOTO_DIR` | `/opt/lxd-data/selfphoto-data/photo` | 写真の保存先（バックアップ対象） |
-| `SELFPHPHOTO_THUMB_DIR` | `/opt/lxd-data/selfphoto-data/thumbnail` | サムネイル保存先 |
-| `SELFPHPHOTO_VIEW_DIR` | `/opt/lxd-data/selfphoto-data/thumbnail-view` | ビューア用プレビュー（長辺1280px）の保存先 |
-| `SELFPHPHOTO_EDIT_DIR` | `/opt/lxd-data/selfphoto-data/edit-photo` | 編集画像フォルダ |
-| `SELFPHPHOTO_DB` | `/opt/lxd-data/selfphoto-data/selfphoto.db` | SQLite DB |
-| `SELFPHPHOTO_HOST` | `127.0.0.1` | 待ち受けアドレス |
-| `SELFPHPHOTO_PORT` | `3360` | ポート |
-| `SELFPHPHOTO_MAX_UPLOAD_GB` | `20` | アップロード 1 リクエストの最大サイズ (GB) |
+| `SELFPHOTO_PROGRAM_DIR` | `/opt/selfphoto/program` | プログラム配置先 |
+| `SELFPHOTO_DATA_DIR` | `/opt/lxd-data/selfphoto-data` | DB・サムネイル等のデータの置き場所 |
+| `SELFPHOTO_PHOTO_DIR` | `/opt/lxd-data/selfphoto-data/photo` | 写真の保存先（バックアップ対象） |
+| `SELFPHOTO_THUMB_DIR` | `/opt/lxd-data/selfphoto-data/thumbnail` | サムネイル保存先 |
+| `SELFPHOTO_VIEW_DIR` | `/opt/lxd-data/selfphoto-data/thumbnail-view` | ビューア用プレビュー（長辺1280px）の保存先 |
+| `SELFPHOTO_EDIT_DIR` | `/opt/lxd-data/selfphoto-data/edit-photo` | 編集画像フォルダ |
+| `SELFPHOTO_DB` | `/opt/lxd-data/selfphoto-data/selfphoto.db` | SQLite DB |
+| `SELFPHOTO_HOST` | `127.0.0.1` | 待ち受けアドレス |
+| `SELFPHOTO_PORT` | `3360` | ポート |
+| `SELFPHOTO_MAX_UPLOAD_GB` | `20` | アップロード 1 リクエストの最大サイズ (GB) |
 
 ## API
 

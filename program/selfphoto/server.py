@@ -38,7 +38,7 @@ mimetypes.add_type("image/png", ".png")
 mimetypes.add_type("image/x-icon", ".ico")
 
 # アイコン類（プログラム領域の icon/ に置いたものをそのまま配信する）
-ICON_DIR = Path(os.environ.get("SELFPHPHOTO_ICON_DIR", str(common.PROGRAM_DIR.parent / "icon")))
+ICON_DIR = Path(os.environ.get("SELFPHOTO_ICON_DIR", str(common.PROGRAM_DIR.parent / "icon")))
 ICON_FILES = {
     "/apple-touch-icon.png": (ICON_DIR / "apple-touch-icon.png", "image/png"),
     "/favicon.ico": (ICON_DIR / "selfphotofav.png", "image/png"),
@@ -1078,7 +1078,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------------
     def log_message(self, fmt, *args):  # 静かにする
-        if os.environ.get("SELFPHPHOTO_VERBOSE"):
+        if os.environ.get("SELFPHOTO_VERBOSE"):
             super().log_message(fmt, *args)
 
     def send_json(self, obj, code: int = 200) -> None:
@@ -1406,7 +1406,7 @@ class Handler(BaseHTTPRequestHandler):
 
         レスポンスを返してから systemctl restart を発行する。
         """
-        unit = os.environ.get("SELFPHPHOTO_RESTART_UNIT", "selfphoto-server.service")
+        unit = os.environ.get("SELFPHOTO_RESTART_UNIT", "selfphoto-server.service")
         if not (os.path.isdir("/run/systemd/system") and shutil.which("systemctl")):
             self.send_json({"ok": False, "error": "systemd not available"}, 400)
             return
@@ -1437,8 +1437,8 @@ class Handler(BaseHTTPRequestHandler):
         import shlex
 
         repo = os.environ.get(
-            "SELFPHPHOTO_UPDATE_REPO", "https://github.com/hirogura/selfphoto.git")
-        home = os.environ.get("SELFPHPHOTO_HOME", str(common.PROGRAM_DIR.parent))
+            "SELFPHOTO_UPDATE_REPO", "https://github.com/hirogura/selfphoto.git")
+        home = os.environ.get("SELFPHOTO_HOME", str(common.PROGRAM_DIR.parent))
         use_unit = (os.path.isdir("/run/systemd/system")
                     and shutil.which("systemctl")
                     and shutil.which("systemd-run")
@@ -1454,7 +1454,7 @@ class Handler(BaseHTTPRequestHandler):
                     f"git clone --depth 1 {shlex.quote(repo)} \"$TMP/repo\"\n"
                     'cd "$TMP/repo"\n'
                     "test -f install.sh\n"
-                    f"SELFPHPHOTO_HOME={shlex.quote(home)} bash ./install.sh\n"
+                    f"SELFPHOTO_HOME={shlex.quote(home)} bash ./install.sh\n"
                 )
                 inst = subprocess.run(
                     ["systemd-run", "--pipe", "--wait", "--collect",
@@ -1486,7 +1486,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not (repo_dir / "install.sh").is_file():
                         self.send_json({"ok": False, "error": "install.sh not found in repo"}, 500)
                         return
-                    env = dict(os.environ, SELFPHPHOTO_HOME=home)
+                    env = dict(os.environ, SELFPHOTO_HOME=home)
                     inst = subprocess.run(
                         ["bash", "install.sh"], cwd=repo_dir,
                         capture_output=True, text=True, timeout=600, env=env,
@@ -1502,7 +1502,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             self.send_json({"ok": False, "error": str(e)}, 500)
             return
-        unit = os.environ.get("SELFPHPHOTO_RESTART_UNIT", "selfphoto-server.service")
+        unit = os.environ.get("SELFPHOTO_RESTART_UNIT", "selfphoto-server.service")
         if not (os.path.isdir("/run/systemd/system") and shutil.which("systemctl")):
             self.send_json({"ok": True, "restarting": None,
                             "note": "updated; restart manually (systemd not available)"})
@@ -1657,7 +1657,7 @@ class Handler(BaseHTTPRequestHandler):
         params += [limit, offset]
         rows = conn.execute(sql, params).fetchall()
         photos = []
-        base_url = os.environ.get("SELFPHPHOTO_PUBLIC_URL", "").rstrip("/")
+        base_url = os.environ.get("SELFPHOTO_PUBLIC_URL", "").rstrip("/")
         for r in rows:
             rel = r["path"]
             # mtime をクエリに付けてキャッシュバスティングする。

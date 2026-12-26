@@ -10,11 +10,11 @@
 #   sudo ./uninstall.sh --purge   # 写真・サムネイル・DB を含め完全削除
 set -euo pipefail
 
-SELFPHPHOTO_HOME="${SELFPHPHOTO_HOME:-/opt/selfphoto}"
+SELFPHOTO_HOME="${SELFPHOTO_HOME:-/opt/selfphoto}"
 # データ領域（install.sh と同じ既定値。写真・サムネイル・DB はこちら）
-SELFPHPHOTO_DATA_ROOT="${SELFPHPHOTO_DATA_ROOT:-/opt/lxd-data}"
-SELFPHPHOTO_DATA_DIR="${SELFPHPHOTO_DATA_DIR:-${SELFPHPHOTO_DATA_ROOT}/selfphoto-data}"
-SELFPHPHOTO_PHOTO_DIR="${SELFPHPHOTO_PHOTO_DIR:-${SELFPHPHOTO_DATA_DIR}/photo}"
+SELFPHOTO_DATA_ROOT="${SELFPHOTO_DATA_ROOT:-/opt/lxd-data}"
+SELFPHOTO_DATA_DIR="${SELFPHOTO_DATA_DIR:-${SELFPHOTO_DATA_ROOT}/selfphoto-data}"
+SELFPHOTO_PHOTO_DIR="${SELFPHOTO_PHOTO_DIR:-${SELFPHOTO_DATA_DIR}/photo}"
 PURGE=0
 for arg in "$@"; do
   case "$arg" in
@@ -35,7 +35,7 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
   exit 1
 fi
 
-echo "=== selfphoto アンインストール: ${SELFPHPHOTO_HOME} ==="
+echo "=== selfphoto アンインストール: ${SELFPHOTO_HOME} ==="
 
 # ===== systemd ユニット停止・無効化・削除 =====
 if command -v systemctl >/dev/null 2>&1 && [[ -d /etc/systemd/system ]]; then
@@ -48,27 +48,27 @@ if command -v systemctl >/dev/null 2>&1 && [[ -d /etc/systemd/system ]]; then
 fi
 
 # ===== プログラム・ドキュメント削除（データは保持） =====
-rm -rf "${SELFPHPHOTO_HOME}/program"
-rm -f  "${SELFPHPHOTO_HOME}/README.md" "${SELFPHPHOTO_HOME}/LICENSE" "${SELFPHPHOTO_HOME}/uninstall.sh"
-echo "プログラムを削除しました（${SELFPHPHOTO_HOME}/program）"
+rm -rf "${SELFPHOTO_HOME}/program"
+rm -f  "${SELFPHOTO_HOME}/README.md" "${SELFPHOTO_HOME}/LICENSE" "${SELFPHOTO_HOME}/uninstall.sh"
+echo "プログラムを削除しました（${SELFPHOTO_HOME}/program）"
 
 # ===== データ削除（--purge 時のみ） =====
 if [[ "$PURGE" -eq 1 ]]; then
-  rm -rf "${SELFPHPHOTO_HOME}"
-  rm -rf "${SELFPHPHOTO_DATA_DIR}"
+  rm -rf "${SELFPHOTO_HOME}"
+  rm -rf "${SELFPHOTO_DATA_DIR}"
   echo "データを含め削除しました (--purge):"
-  echo "  ${SELFPHPHOTO_HOME}"
-  echo "  ${SELFPHPHOTO_DATA_DIR}"
+  echo "  ${SELFPHOTO_HOME}"
+  echo "  ${SELFPHOTO_DATA_DIR}"
 else
-  if [[ -d "${SELFPHPHOTO_DATA_DIR}" ]]; then
+  if [[ -d "${SELFPHOTO_DATA_DIR}" ]]; then
     echo "写真データは保持されています:"
-    echo "  ${SELFPHPHOTO_PHOTO_DIR}"
-    echo "  ${SELFPHPHOTO_DATA_DIR}/thumbnail"
+    echo "  ${SELFPHOTO_PHOTO_DIR}"
+    echo "  ${SELFPHOTO_DATA_DIR}/thumbnail"
     echo "データごと削除する場合: sudo ./uninstall.sh --purge"
   fi
-  if [[ -d "${SELFPHPHOTO_HOME}" ]]; then
+  if [[ -d "${SELFPHOTO_HOME}" ]]; then
     echo
-    echo "注意: 旧配置のデータが残っている場合は ${SELFPHPHOTO_HOME} 配下を確認してください"
+    echo "注意: 旧配置のデータが残っている場合は ${SELFPHOTO_HOME} 配下を確認してください"
   fi
 fi
 
